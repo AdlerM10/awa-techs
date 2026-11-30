@@ -145,7 +145,7 @@ Rules:
 }
 
 export const translateI18n = createServerFn({ method: "POST" })
-  .inputValidator((d: { texts: string[]; lang: string }) => d)
+  .validator((d: { texts: string[]; lang: string }) => d)
   .handler(async ({ data }) => {
     const lang = (data.lang || "").toLowerCase();
     const texts = (data.texts ?? []).map((t) => (t ?? "").toString());

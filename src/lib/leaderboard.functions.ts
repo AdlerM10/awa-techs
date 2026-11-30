@@ -13,7 +13,7 @@ export type TopLearner = {
 };
 
 export const getWeeklyTopLearners = createServerFn({ method: "GET" })
-  .inputValidator((data: unknown) => inputSchema.parse(data ?? {}))
+  .validator((data: unknown) => inputSchema.parse(data ?? {}))
   .handler(async ({ data }): Promise<TopLearner[]> => {
     // Publishable key + anon EXECUTE on the SECURITY DEFINER RPC. Avoid the
     // service-role key here: Lovable Cloud may issue sb_secret_* keys that

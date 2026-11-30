@@ -8,7 +8,7 @@ async function assertAdmin(ctx: { supabase: any; userId: string }) {
 
 export const grantPremium = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { email: string; permanent?: boolean; months?: number }) => d)
+  .validator((d: { email: string; permanent?: boolean; months?: number }) => d)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -40,7 +40,7 @@ export const grantPremium = createServerFn({ method: "POST" })
 
 export const revokePremium = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { userId: string }) => d)
+  .validator((d: { userId: string }) => d)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -134,7 +134,7 @@ export const listAllowlist = createServerFn({ method: "GET" })
 
 export const addAllowlist = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { email?: string; phone?: string; note?: string; plan?: string }) => d)
+  .validator((d: { email?: string; phone?: string; note?: string; plan?: string }) => d)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     // Remove espaços acidentais ("W Camila 6@gmail.com" -> "wcamila6@gmail.com")
@@ -171,7 +171,7 @@ export const addAllowlist = createServerFn({ method: "POST" })
 
 export const removeAllowlist = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => d)
+  .validator((d: { id: string }) => d)
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

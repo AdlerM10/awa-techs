@@ -10,7 +10,7 @@ import { gatewayFetch, type PaddleEnv } from "@/lib/paddle.server";
  */
 export const createPaddleCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { priceId: string; environment: PaddleEnv }) => d)
+  .validator((d: { priceId: string; environment: PaddleEnv }) => d)
   .handler(async ({ data, context }) => {
     const priceRes = await gatewayFetch(
       data.environment,

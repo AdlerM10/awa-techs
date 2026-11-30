@@ -18,7 +18,7 @@ const SaveInputSchema = z.object({
 export type SaveSongTimelineInput = z.infer<typeof SaveInputSchema>;
 
 export const saveSongTimelineToCode = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => SaveInputSchema.parse(data))
+  .validator((data: unknown) => SaveInputSchema.parse(data))
   .handler(async ({ data }) => {
     try {
       const fs = await import("node:fs");

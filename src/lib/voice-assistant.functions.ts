@@ -26,7 +26,7 @@ const STOP = new Set([
 
 export const askVoiceAssistant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { messages: Msg[]; name?: string; direction?: "auto" | "pt-pat" | "pat-pt" }) => {
+  .validator((d: { messages: Msg[]; name?: string; direction?: "auto" | "pt-pat" | "pat-pt" }) => {
     if (!Array.isArray(d?.messages)) throw new Error("messages obrigatório");
     const messages = d.messages
       .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")

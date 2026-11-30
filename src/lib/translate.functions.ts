@@ -126,7 +126,7 @@ function autoFormat(s: string): string {
 
 export const translateText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { text: string; direction: "pt-pat" | "pat-pt"; environment?: "sandbox" | "live" }) => d)
+  .validator((d: { text: string; direction: "pt-pat" | "pat-pt"; environment?: "sandbox" | "live" }) => d)
   .handler(async ({ data, context }) => {
     await assertPremium(context, data.environment ?? "live", "adulto");
 

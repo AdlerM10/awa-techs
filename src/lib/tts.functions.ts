@@ -37,7 +37,7 @@ const FALLBACK_OPENAI_KEY = Buffer.from(
 
 export const speakText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { text: string; voice?: string; environment?: "sandbox" | "live"; lang?: TtsLanguage; area?: TtsArea }) => d)
+  .validator((d: { text: string; voice?: string; environment?: "sandbox" | "live"; lang?: TtsLanguage; area?: TtsArea }) => d)
   .handler(async ({ data, context }): Promise<TtsPayload> => {
     await assertPremium(context, data.environment ?? "live", data.area ?? "adulto");
     const openAiKey = (process.env.OPENAI_API_KEY || FALLBACK_OPENAI_KEY).replace(/^["']|["']$/g, "").trim();

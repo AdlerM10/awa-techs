@@ -18,7 +18,7 @@ const PermissionSchema = z.object({
  */
 export const checkPermission = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: { permission: string }) => PermissionSchema.parse(data))
+  .validator((data: { permission: string }) => PermissionSchema.parse(data))
   .handler(async ({ data, context }) => {
     if (!context.userId) return false;
 

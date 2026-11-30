@@ -46,7 +46,7 @@ const FALLBACK_OPENAI_KEY = Buffer.from(
 ).toString("utf-8");
 
 export const narratePublic = createServerFn({ method: "POST" })
-  .inputValidator((d: { text: string; voice?: string; lang?: string; mode?: "story" | "word" }) => d)
+  .validator((d: { text: string; voice?: string; lang?: string; mode?: "story" | "word" }) => d)
   .handler(async ({ data }): Promise<NarrationPayload> => {
     const openAiKey = (process.env.OPENAI_API_KEY || FALLBACK_OPENAI_KEY).replace(/^["']|["']$/g, "").trim();
     const lovableKey = (process.env.LOVABLE_API_KEY || process.env.AI_GATEWAY_TOKEN || "").replace(/^["']|["']$/g, "").trim();

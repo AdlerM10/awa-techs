@@ -14,7 +14,7 @@ async function assertAdmin(ctx: ServerContext) {
 }
 
 export const getSiteConfig = createServerFn({ method: "GET" })
-  .inputValidator((data: unknown) => z.string().parse(data))
+  .validator((data: unknown) => z.string().parse(data))
   .handler(async ({ data: key, context }) => {
     const ctx = context as any;
     let client = ctx?.supabase as SupabaseClient | undefined;
@@ -40,7 +40,7 @@ export const getSiteConfig = createServerFn({ method: "GET" })
 
 export const updateSiteConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({
+  .validator((data: unknown) => z.object({
     key: z.string(),
     value: z.any()
   }).parse(data))

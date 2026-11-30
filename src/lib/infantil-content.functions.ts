@@ -17,7 +17,7 @@ export const getStoriesConfig = createServerFn({ method: "GET" })
 
 export const updateStoriesConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.array(z.any()).parse(data))
+  .validator((data: unknown) => z.array(z.any()).parse(data))
   .handler(async ({ data, context }) => {
     const ctx = context as any;
     if (!ctx?.supabase) throw new Error("Supabase client not found");
@@ -54,7 +54,7 @@ export const getGamesConfig = createServerFn({ method: "GET" })
 
 export const updateGamesConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.array(z.any()).parse(data))
+  .validator((data: unknown) => z.array(z.any()).parse(data))
   .handler(async ({ data, context }) => {
     const ctx = context as any;
     if (!ctx?.supabase) throw new Error("Supabase client not found");
@@ -91,7 +91,7 @@ export const getTrailsTotemsConfig = createServerFn({ method: "GET" })
 
 export const updateTrailsTotemsConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.any().parse(data))
+  .validator((data: unknown) => z.any().parse(data))
   .handler(async ({ data, context }) => {
     const ctx = context as any;
     if (!ctx?.supabase) throw new Error("Supabase client not found");

@@ -7,7 +7,7 @@ export const getNumbersConfig = createServerFn({ method: "GET" })
   });
 
 export const updateNumbersConfig = createServerFn({ method: "POST" })
-  .inputValidator((data: any) => data)
+  .validator((data: any) => data)
   .handler(async ({ data }) => {
     return updateSiteConfig({ data: { key: "aprender_numeros", value: data } });
   });

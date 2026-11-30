@@ -10,7 +10,7 @@ import { gatewayFetch, type PaddleEnv } from "@/lib/paddle.server";
  */
 export const openCustomerPortalSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { environment: PaddleEnv }) => d)
+  .validator((d: { environment: PaddleEnv }) => d)
   .handler(async ({ data, context }) => {
     const { data: sub, error } = await context.supabase
       .from("subscriptions")

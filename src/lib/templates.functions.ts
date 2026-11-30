@@ -15,7 +15,7 @@ async function assertAdmin(ctx: ServerContext) {
 
 export const getTemplates = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.string().optional().parse(data))
+  .validator((data: unknown) => z.string().optional().parse(data))
   .handler(async ({ data: category, context }) => {
     const ctx = context as any;
     if (!ctx?.supabase) return [];
@@ -32,7 +32,7 @@ export const getTemplates = createServerFn({ method: "GET" })
 
 export const setActiveTemplate = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({
+  .validator((data: unknown) => z.object({
     category: z.enum(['adulto', 'infantil', 'musicas']),
     templateName: z.string()
   }).parse(data))

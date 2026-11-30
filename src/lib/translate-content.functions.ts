@@ -76,7 +76,7 @@ const TABLES: Record<string, { fields: FieldMap; select: string }> = {
 
 export const translateAllContent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { force?: boolean } | undefined) => d ?? {})
+  .validator((d: { force?: boolean } | undefined) => d ?? {})
   .handler(async ({ context, data }) => {
     const force = !!data.force;
     // Verify admin

@@ -70,7 +70,7 @@ export const annotateSources = cleanReply;
 
 export const askAkua = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { messages: Msg[]; environment?: "sandbox" | "live"; lang?: "pt" | "en" | "es" | "pat"; area?: "adulto" | "infantil" }) => d)
+  .validator((d: { messages: Msg[]; environment?: "sandbox" | "live"; lang?: "pt" | "en" | "es" | "pat"; area?: "adulto" | "infantil" }) => d)
   .handler(async ({ data, context }) => {
     const area = data.area === "infantil" ? "infantil" : "adulto";
     await assertPremium(context, data.environment ?? "live", area);

@@ -5,7 +5,7 @@ import { readJsonSafe } from "./ai-response.server";
 
 export const transcribeAudio = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => {
+  .validator((d: unknown) => {
     if (!(d instanceof FormData)) throw new Error("FormData obrigatório");
     const file = d.get("file");
     if (!(file instanceof File)) throw new Error("Arquivo de áudio obrigatório");

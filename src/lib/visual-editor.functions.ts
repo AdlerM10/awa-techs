@@ -14,7 +14,7 @@ async function assertAdmin(ctx: Ctx) {
 
 export const getDraft = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.string().parse(d))
+  .validator((d: unknown) => z.string().parse(d))
   .handler(async ({ data: key, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -28,7 +28,7 @@ export const getDraft = createServerFn({ method: "GET" })
 
 export const saveDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ key: z.string(), value: z.any() }).parse(d))
+  .validator((d: unknown) => z.object({ key: z.string(), value: z.any() }).parse(d))
   .handler(async ({ data, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -44,7 +44,7 @@ export const saveDraft = createServerFn({ method: "POST" })
 
 export const discardDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.string().parse(d))
+  .validator((d: unknown) => z.string().parse(d))
   .handler(async ({ data: key, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -56,7 +56,7 @@ export const discardDraft = createServerFn({ method: "POST" })
 /** Publica o rascunho: guarda a versão atual no histórico e grava o novo valor. */
 export const publishDraft = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ key: z.string(), note: z.string().optional() }).parse(d))
+  .validator((d: unknown) => z.object({ key: z.string(), note: z.string().optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -94,7 +94,7 @@ export const publishDraft = createServerFn({ method: "POST" })
 
 export const listVersions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.string().parse(d))
+  .validator((d: unknown) => z.string().parse(d))
   .handler(async ({ data: key, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -110,7 +110,7 @@ export const listVersions = createServerFn({ method: "GET" })
 /** Restaura uma versão antiga trazendo-a de volta como rascunho (exige publicar). */
 export const restoreVersion = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.string().parse(d))
+  .validator((d: unknown) => z.string().parse(d))
   .handler(async ({ data: id, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -147,7 +147,7 @@ export const listMedia = createServerFn({ method: "GET" })
 
 export const deleteMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.string().parse(d))
+  .validator((d: unknown) => z.string().parse(d))
   .handler(async ({ data: id, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
@@ -183,7 +183,7 @@ export type MediaAnalysis = {
  */
 export const analyzeAndSaveMedia = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         url: z.string().url(),
@@ -303,7 +303,7 @@ export const analyzeAndSaveMedia = createServerFn({ method: "POST" })
 
 export const saveSongStyle = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string(), style: z.record(z.string(), z.any()) }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string(), style: z.record(z.string(), z.any()) }).parse(d))
   .handler(async ({ data, context }) => {
     const ctx = context as unknown as Ctx;
     await assertAdmin(ctx);
