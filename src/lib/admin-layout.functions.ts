@@ -21,8 +21,8 @@ export const getSiteConfig = createServerFn({ method: "GET" })
     if (!client) {
       // Public/anonymous read: site_config has a public SELECT policy.
       const { createClient } = await import("@supabase/supabase-js");
-      const url = import.meta.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://pxabkwabefkajiggcmjq.supabase.co";
-      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4YWJrd2FiZWZrYWppZ2djbWpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMzY2NzksImV4cCI6MjA5NzkxMjY3OX0.6Z67kKN9rn3Mi_OmpiCv3nfm3RP13ghnmbWyP8WpjE0";
+      const url = import.meta.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || "https://yuzzmzmgawouyzckzhjc.supabase.co";
+      const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_eWjMvtma1gOlIO9hsqoBSA_OnoOUuNz";
       client = createClient(
         url,
         key,

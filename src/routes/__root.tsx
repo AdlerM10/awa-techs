@@ -117,8 +117,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", type: "image/png", href: "/favicon.png", sizes: "64x64" },
       { rel: "icon", href: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { rel: "stylesheet", href: appCss },
-      { rel: "preconnect", href: "https://pxabkwabefkajiggcmjq.supabase.co", crossOrigin: "anonymous" },
-      { rel: "dns-prefetch", href: "https://pxabkwabefkajiggcmjq.supabase.co" },
+      { rel: "preconnect", href: "https://yuzzmzmgawouyzckzhjc.supabase.co", crossOrigin: "anonymous" },
+      { rel: "dns-prefetch", href: "https://yuzzmzmgawouyzckzhjc.supabase.co" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {

@@ -28,8 +28,8 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 
-const FALLBACK_SUPABASE_URL = "https://pxabkwabefkajiggcmjq.supabase.co";
-const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4YWJrd2FiZWZrYWppZ2djbWpxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzMzY2NzksImV4cCI6MjA5NzkxMjY3OX0.6Z67kKN9rn3Mi_OmpiCv3nfm3RP13ghnmbWyP8WpjE0";
+const FALLBACK_SUPABASE_URL = "https://yuzzmzmgawouyzckzhjc.supabase.co";
+const FALLBACK_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_eWjMvtma1gOlIO9hsqoBSA_OnoOUuNz";
 
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
