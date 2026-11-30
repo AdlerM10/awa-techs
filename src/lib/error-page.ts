@@ -4,6 +4,13 @@ export function renderErrorPage(error?: unknown): string {
   if (error instanceof Error) {
     errorMessage = error.message;
     errorStack = error.stack || "";
+    const cause = (error as Error & { cause?: unknown }).cause;
+    if (cause instanceof Error) {
+      errorMessage += `\nCausa: ${cause.message}`;
+      if (cause.stack) errorStack += `\n\nCausa stack:\n${cause.stack}`;
+    } else if (cause !== undefined) {
+      errorMessage += `\nCausa: ${String(cause)}`;
+    }
   } else if (typeof error === "string") {
     errorMessage = error;
   } else if (error && typeof error === "object") {

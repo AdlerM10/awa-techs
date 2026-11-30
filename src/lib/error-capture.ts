@@ -8,6 +8,18 @@ function record(error: unknown) {
   lastCapturedError = { error, at: Date.now() };
 }
 
+const origConsoleError = console.error.bind(console);
+console.error = (...args: unknown[]) => {
+  const err = args.find((a) => a instanceof Error) ?? args[0];
+  if (
+    err !== undefined &&
+    !(err instanceof Error && err.message.startsWith("h3 swallowed SSR error:"))
+  ) {
+    record(err);
+  }
+  origConsoleError(...args);
+};
+
 if (typeof globalThis.addEventListener === "function") {
   globalThis.addEventListener("error", (event) => record((event as ErrorEvent).error ?? event));
   globalThis.addEventListener("unhandledrejection", (event) =>
