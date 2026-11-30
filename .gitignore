@@ -31,3 +31,7 @@ dist-ssr
 *.sln
 *.sw?
 backup-adulto-novo/
+*.zip
+deploy-cpanel/
+hostgator_public_html/
+
