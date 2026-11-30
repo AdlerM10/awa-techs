@@ -110,6 +110,7 @@
     "vitest": "^2"
   },
   "overrides": {
+    "@tanstack/start-server-core": "^1.169.45",
     "htmlparser2": "^10.0.0",
     "esbuild": "^0.28.1",
     "tsx": "^4.23.0",
@@ -117,6 +118,7 @@
     "brace-expansion": "^5.0.6"
   },
   "resolutions": {
+    "@tanstack/start-server-core": "^1.169.45",
     "htmlparser2": "^10.0.0",
     "esbuild": "^0.28.1",
     "tsx": "^4.23.0",
