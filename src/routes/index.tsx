@@ -185,26 +185,29 @@ export const Route = createFileRoute("/")({
           "Duas experiências dedicadas ao ensino de línguas indígenas: uma para adultos e outra para crianças.",
       },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://www.awa-tech.store" },
+      { property: "og:url", content: "https://awa-techs.com" },
       {
         property: "og:image",
-        content:
-          "https://www.awa-tech.store/__l5e/assets-v1/284c06a2-f2fd-4503-976d-0edd6ac3f889/share-adulto.jpg",
+        content: "https://awa-techs.com/og-awa-tech.jpg",
       },
+      {
+        property: "og:image:secure_url",
+        content: "https://awa-techs.com/og-awa-tech.jpg",
+      },
+      { property: "og:image:type", content: "image/jpeg" },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       {
         property: "og:image:alt",
-        content: "Awã Tech — logo oficial",
+        content: "AWÃ TECH — Línguas Indígenas, Culturas Vivas",
       },
       { name: "twitter:card", content: "summary_large_image" },
       {
         name: "twitter:image",
-        content:
-          "https://www.awa-tech.store/__l5e/assets-v1/284c06a2-f2fd-4503-976d-0edd6ac3f889/share-adulto.jpg",
+        content: "https://awa-techs.com/og-awa-tech.jpg",
       },
     ],
-    links: [{ rel: "canonical", href: "https://www.awa-tech.store" }],
+    links: [{ rel: "canonical", href: "https://awa-techs.com" }],
   }),
   component: LandingChoice,
 });

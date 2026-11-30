@@ -67,7 +67,7 @@ export function Logo({ mode = "adulto", variant, className = "" }: LogoProps) {
           onError={(e) => {
             e.currentTarget.src = logoSrc;
           }}
-          className={`relative h-12 w-12 rounded-full p-0.5 object-contain transition-transform duration-200 group-hover:scale-105 ${badgeRing}`}
+          className={`relative h-12 w-12 rounded-full p-0.5 object-cover transition-transform duration-200 group-hover:scale-105 ${badgeRing}`}
           fetchPriority="high"
           loading="eager"
         />
