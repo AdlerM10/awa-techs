@@ -10,9 +10,11 @@ import {
   CreditCard,
   Crown,
   Eye,
+  KeyRound,
   Loader2,
   LogIn,
   LogOut,
+  Pencil,
   Shield,
   Sparkles,
   Star,
@@ -102,6 +104,23 @@ function MinhaContaPage() {
   const search = useSearch({ from: "/minha-conta" });
   const [busy, setBusy] = useState(false);
   const [processing, setProcessing] = useState(search.checkout === "success");
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setProfileName(
+        user.user_metadata?.full_name ||
+          user.user_metadata?.name ||
+          user.email?.split("@")[0] ||
+          "",
+      );
+    }
+  }, [user]);
 
   useEffect(() => {
     if (search.checkout !== "success") return;
@@ -122,7 +141,46 @@ function MinhaContaPage() {
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
+    toast.success("Você saiu da sua conta.");
     navigate({ to: "/", replace: true });
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = profileName.trim();
+    if (!trimmed) {
+      toast.error("Informe um nome válido.");
+      return;
+    }
+    setSavingProfile(true);
+    const { error } = await supabase.auth.updateUser({
+      data: { name: trimmed, full_name: trimmed },
+    });
+    setSavingProfile(false);
+    if (error) {
+      toast.error(error.message || "Não foi possível atualizar seu nome.");
+      return;
+    }
+    toast.success("Perfil atualizado!");
+    setEditingProfile(false);
+  }
+
+  async function handleSavePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("A nova senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+    setSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setSavingPassword(false);
+    if (error) {
+      toast.error(error.message || "Não foi possível atualizar a senha.");
+      return;
+    }
+    toast.success("Senha atualizada com sucesso!");
+    setNewPassword("");
+    setEditingPassword(false);
   }
 
   async function handlePortal() {
@@ -197,9 +255,10 @@ function MinhaContaPage() {
           <img
             loading="lazy"
             decoding="async"
-            src={logoSrc}
-            alt="AWÃ TECH"
-            className="mx-auto h-20 w-20 rounded-full bg-white p-1 shadow-md ring-2 ring-[#e8e4dc] md:h-24 md:w-24 border border-[#e8e4dc]"
+            src={user?.user_metadata?.avatar_url || logoSrc}
+            alt={user?.user_metadata?.full_name || "AWÃ TECH"}
+            referrerPolicy="no-referrer"
+            className="mx-auto h-20 w-20 rounded-full bg-white object-cover p-1 shadow-md ring-2 ring-[#e8e4dc] md:h-24 md:w-24 border border-[#e8e4dc]"
           />
           <p className="mt-4 text-[11px] font-bold tracking-[0.22em] text-[#b47e28]">
             AWÃ TECH • MINHA CONTA
@@ -208,25 +267,27 @@ function MinhaContaPage() {
             {authLoading
               ? "Carregando..."
               : user
-                ? `Iporõ, ${user.user_metadata?.name || user.email?.split("@")[0]}!`
+                ? `Iporõ, ${user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || user.phone || "Visitante"}!`
                 : "Bem-vindo ao AWÃ TECH"}
           </h1>
           <p className="mx-auto mt-2 max-w-xl text-sm text-[#4b5563] md:text-base">
             {user
               ? "Sua conta, sua assinatura e o caminho Premium em um só lugar."
-              : "O caminho para conhecer, aprender e preservar a sabedoria Pataxó."}
+              : "Entre ou crie sua conta para gerenciar seus planos, progresso e acesso completo."}
           </p>
 
           {!user && !authLoading && (
             <div className="mt-6 grid gap-2 sm:grid-cols-3">
               <Link
                 to="/auth"
+                search={{ mode: "signup", redirect: "/minha-conta" }}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1b4332] px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-[#2d6a4f]"
               >
                 <UserPlus className="h-4 w-4" /> Criar conta
               </Link>
               <Link
                 to="/auth"
+                search={{ mode: "login", redirect: "/minha-conta" }}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#e8e4dc] bg-white px-4 py-3 text-sm font-bold text-[#11231b] shadow-xs hover:bg-[#faf9f6]"
               >
                 <LogIn className="h-4 w-4" /> Entrar
@@ -243,7 +304,7 @@ function MinhaContaPage() {
           {user && (
             <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2">
               <span className="rounded-full border border-[#e8e4dc] bg-[#faf9f6] px-3.5 py-1 text-xs text-[#374151]">
-                {user.email}
+                {user.email || user.phone}
               </span>
               <span className={`rounded-full border px-3 py-1 text-xs font-bold ${toneClass}`}>
                 {isPremium ? (
@@ -395,12 +456,100 @@ function MinhaContaPage() {
 
             <div className="mt-6 flex flex-wrap gap-3">
               <button
+                type="button"
+                onClick={() => {
+                  setEditingProfile((v) => !v);
+                  setEditingPassword(false);
+                }}
+                className="inline-flex items-center gap-2 rounded-2xl border border-[#e8e4dc] bg-white px-4 py-2.5 text-sm font-medium text-[#11231b] hover:bg-[#faf9f6] transition"
+              >
+                <Pencil className="h-4 w-4 text-[#1b4332]" /> Editar nome
+              </button>
+              {user.email && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPassword((v) => !v);
+                    setEditingProfile(false);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-[#e8e4dc] bg-white px-4 py-2.5 text-sm font-medium text-[#11231b] hover:bg-[#faf9f6] transition"
+                >
+                  <KeyRound className="h-4 w-4 text-[#b47e28]" /> Alterar senha
+                </button>
+              )}
+              {subscription?.paddle_customer_id && (
+                <button
+                  type="button"
+                  onClick={handlePortal}
+                  disabled={busy}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-[#e8e4dc] bg-white px-4 py-2.5 text-sm font-medium text-[#11231b] hover:bg-[#faf9f6] transition disabled:opacity-50"
+                >
+                  <CreditCard className="h-4 w-4 text-[#1b4332]" /> Gerenciar assinatura
+                </button>
+              )}
+              <button
                 onClick={handleSignOut}
                 className="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 transition"
               >
                 <LogOut className="h-4 w-4" /> Sair da conta
               </button>
             </div>
+
+            {editingProfile && (
+              <form onSubmit={handleSaveProfile} className="mt-4 flex flex-col gap-2 rounded-2xl border border-[#e8e4dc] bg-[#faf9f6] p-4 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  placeholder="Seu nome completo"
+                  className="flex-1 rounded-xl border border-[#d1d5db] bg-white px-3 py-2 text-sm text-[#11231b] focus:border-[#1b4332] focus:outline-none"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="rounded-xl bg-[#1b4332] px-4 py-2 text-xs font-bold text-white hover:bg-[#2d6a4f] disabled:opacity-50"
+                  >
+                    {savingProfile ? "Salvando..." : "Salvar"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingProfile(false)}
+                    className="rounded-xl border border-[#d1d5db] bg-white px-3 py-2 text-xs font-medium text-[#4b5563]"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {editingPassword && (
+              <form onSubmit={handleSavePassword} className="mt-4 flex flex-col gap-2 rounded-2xl border border-[#e8e4dc] bg-[#faf9f6] p-4 sm:flex-row sm:items-center">
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nova senha (mínimo 6 caracteres)"
+                  className="flex-1 rounded-xl border border-[#d1d5db] bg-white px-3 py-2 text-sm text-[#11231b] focus:border-[#1b4332] focus:outline-none"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="rounded-xl bg-[#b47e28] px-4 py-2 text-xs font-bold text-white hover:bg-[#976920] disabled:opacity-50"
+                  >
+                    {savingPassword ? "Salvando..." : "Atualizar senha"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPassword(false)}
+                    className="rounded-xl border border-[#d1d5db] bg-white px-3 py-2 text-xs font-medium text-[#4b5563]"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            )}
 
             <p className="mt-4 flex items-start gap-2 text-xs text-[#6b7280]">
               <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b47e28]" />

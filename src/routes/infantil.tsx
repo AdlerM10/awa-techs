@@ -31,7 +31,6 @@ import { getPaddleEnvironment } from "@/lib/paddle";
 import { setLastArea } from "@/lib/last-area";
 import { useActiveTemplate } from "@/hooks/use-active-template";
 import { useUserStats } from "@/hooks/use-user-stats";
-import { isTestModeActive } from "@/hooks/use-auth";
 import { speak } from "@/lib/speak";
 
 import infantilLogo from "@/assets/infantil-logo-new.jpg.asset.json";
@@ -48,7 +47,7 @@ import trailCultura from "@/assets/trail-cultura.jpg";
 export const Route = createFileRoute("/infantil")({
   ssr: false,
   beforeLoad: async () => {
-    if (import.meta.env.DEV || isTestModeActive()) return;
+    if (import.meta.env.DEV) return;
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth", reloadDocument: true });
     const { data: hasAccess } = await supabase.rpc("has_plan_access", {

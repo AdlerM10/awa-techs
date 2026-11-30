@@ -18,12 +18,10 @@ import { useActiveTemplate } from "@/hooks/use-active-template";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useDailyMission, useHomeTrails } from "@/hooks/use-home-data";
 
-import { isTestModeActive } from "@/hooks/use-auth";
-
 export const Route = createFileRoute("/adulto")({
   ssr: false,
   beforeLoad: async () => {
-    if (import.meta.env.DEV || isTestModeActive()) return;
+    if (import.meta.env.DEV) return;
     const { data } = await supabase.auth.getUser();
     // `reloadDocument`: rota client-only — trocar de página no cliente após o
     // SSR do placeholder gera divergência de hidratação.
