@@ -24,6 +24,9 @@ import { getTrilhaAudioUrl } from "@/lib/trilhas-audio-catalog";
 import {
   TRAILS,
   type TrailSlug,
+  type TrailConfig,
+  toTrailSlug,
+  buildDynamicTrail,
   getLearned,
   setLearned,
   markCertificate,
@@ -81,18 +84,15 @@ function nextTrailSlug(current: TrailSlug): TrailSlug {
 }
 
 export const Route = createFileRoute("/trilhas/$slug")({
-  beforeLoad: ({ params }) => {
-    if (!(params.slug in TRAILS)) throw notFound();
-  },
   validateSearch: (search: Record<string, unknown>): { area?: "adulto" | "infantil" } => ({
     area: search.area === "infantil" ? "infantil" : search.area === "adulto" ? "adulto" : undefined,
   }),
   head: ({ params }) => {
-    const t = TRAILS[params.slug as TrailSlug];
+    const t = params.slug in TRAILS ? TRAILS[params.slug as TrailSlug] : undefined;
     return {
       meta: [
-        { title: `Trilha ${t?.name ?? ""} — AWÃ TECH` },
-        { name: "description", content: t?.intro ?? "" },
+        { title: `Trilha ${t?.name ?? params.slug} — AWÃ TECH` },
+        { name: "description", content: t?.intro ?? "Trilha de aprendizado de língua indígena Patxôhã." },
       ],
     };
   },
@@ -285,15 +285,57 @@ function TrilhaPage() {
   const backTo = useLastArea();
   const { area } = Route.useSearch();
   const { slug } = Route.useParams();
-
-  const trail = TRAILS[slug as TrailSlug];
   const navigate = useNavigate();
-  const nextSlug = nextTrailSlug(slug as TrailSlug);
-  const nextTrail = TRAILS[nextSlug];
+
+  const { data: dbTrails = [], isLoading: trailsLoading } = useQuery({
+    queryKey: ["trails"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("trails")
+        .select("id,name,description,image_url,order_index")
+        .order("order_index");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const dbTrail = useMemo(
+    () => dbTrails.find((t) => toTrailSlug(t.name) === slug) ?? null,
+    [dbTrails, slug]
+  );
+
+  const trail = useMemo(
+    () => buildDynamicTrail(slug, dbTrail),
+    [slug, dbTrail]
+  );
+
+  const nextSlug = useMemo(() => {
+    if (dbTrails.length > 0) {
+      const idx = dbTrails.findIndex((t) => toTrailSlug(t.name) === slug);
+      if (idx >= 0) {
+        const nextDb = dbTrails[(idx + 1) % dbTrails.length];
+        const candidate = toTrailSlug(nextDb.name);
+        if (candidate && candidate !== "numeros") return candidate;
+      }
+    }
+    return slug in TRAILS ? nextTrailSlug(slug as TrailSlug) : "saudacoes";
+  }, [dbTrails, slug]);
+
+  const nextDbTrail = useMemo(
+    () => dbTrails.find((t) => toTrailSlug(t.name) === nextSlug) ?? null,
+    [dbTrails, nextSlug]
+  );
+
+  const nextTrail = useMemo(
+    () => buildDynamicTrail(nextSlug, nextDbTrail) ?? TRAILS.saudacoes,
+    [nextSlug, nextDbTrail]
+  );
 
   const { data: words = [], isLoading } = useQuery({
-    queryKey: ["trilha-words", slug],
+    queryKey: ["trilha-words", slug, trail?.categories.join("|")],
+    enabled: Boolean(trail),
     queryFn: async () => {
+      if (!trail) return [];
       const { data, error } = await supabase
         .from("dictionary")
         .select(
@@ -431,7 +473,26 @@ function TrilhaPage() {
     else setLastArea("/adulto");
   }, [isKids]);
 
-  const coverImg = TRAIL_IMAGES[slug] || trailSaudacoes;
+  const coverImg = dbTrail?.image_url || TRAIL_IMAGES[slug] || trailSaudacoes;
+
+  if (!trail) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-gradient-forest p-8 text-center text-cream">
+        {trailsLoading ? (
+          <div className="flex items-center gap-2 text-gold">
+            <Loader2 className="h-5 w-5 animate-spin" /> Carregando trilha...
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-lg font-bold">Trilha não encontrada.</p>
+            <Link to="/trilhas" className="inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2 text-sm font-bold text-forest-deep">
+              <ArrowLeft className="h-4 w-4" /> Voltar para trilhas
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1262,8 +1323,8 @@ function CertificateModal({
   onNext,
   isKids,
 }: {
-  trail: typeof TRAILS[TrailSlug];
-  nextTrail: typeof TRAILS[TrailSlug];
+  trail: TrailConfig;
+  nextTrail: TrailConfig;
   onClose: () => void;
   onNext: () => void;
   isKids?: boolean;

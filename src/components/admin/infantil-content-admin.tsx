@@ -7,6 +7,7 @@ import { Save, Plus, Trash2, BookOpen, Gamepad2, Map, Upload, Loader2, Volume2, 
 import { Field, Input, Btn, Card, Textarea } from "./ui";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyContentUpdated } from "@/lib/notify-content-updated";
+import { toTrailSlug } from "@/lib/trilhas";
 
 export function InfantilContentAdmin() {
   const [tab, setTab] = useState<"stories" | "games" | "trails">("stories");
@@ -303,9 +304,22 @@ function TrailsTotemsAdmin() {
     }
   }
 
+  const { data: dbTrails = [] } = useQuery({
+    queryKey: ["trails"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("trails").select("name").order("order_index");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   if (isLoading) return <div className="py-10 text-center text-foreground/60">Carregando totens...</div>;
 
-  const slugs = ["saudacoes", "familia", "natureza", "animais"];
+  const baseSlugs = ["saudacoes", "familia", "natureza", "animais"];
+  const dbSlugs = dbTrails
+    .map((t) => toTrailSlug(t.name))
+    .filter((s) => s && s !== "numeros");
+  const slugs = Array.from(new Set([...baseSlugs, ...dbSlugs, ...Object.keys(draft || {})]));
 
   return (
     <div className="space-y-4">

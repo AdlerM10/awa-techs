@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { trailSlugMap } from "@/lib/home-content";
+import { toTrailSlug } from "@/lib/trilhas";
 import type { HomeTrail } from "@/hooks/use-home-data";
 import { ProgressBar } from "./progress-bar";
 
@@ -73,7 +74,7 @@ export function TrailsGrid({ trails, mode = "adulto" }: { trails: HomeTrail[]; m
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
         {trails.map((trail) => {
           const norm = (trail.name ?? "").trim().toLowerCase();
-          const slug = trailSlugMap[trail.name];
+          const slug = trailSlugMap[trail.name] || toTrailSlug(trail.name);
           const label = translateTrailName(t, trail.name);
           if (norm === "números" || norm === "numeros") {
             return (

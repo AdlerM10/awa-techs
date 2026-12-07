@@ -16,6 +16,8 @@ import {
   HelpCircle,
   Play,
   RotateCcw,
+  Pencil,
+  X,
 } from "lucide-react";
 import { Field, Input, Textarea, Btn, Card, UploadOrUrl, AudioPreviewPlayer } from "./ui";
 import { getTrilhaAudioUrl } from "@/lib/trilhas-audio-catalog";
@@ -71,6 +73,7 @@ async function uploadTrailCoverFile(file: File): Promise<string> {
 export function TrailsAdmin() {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<"steps" | "trails">("steps");
+  const [showNewTrailForm, setShowNewTrailForm] = useState(false);
 
   const { data: trails = [], isLoading: trailsLoading } = useQuery({
     queryKey: ["trails"],
@@ -87,7 +90,7 @@ export function TrailsAdmin() {
   const [selectedTrailId, setSelectedTrailId] = useState<string>("");
 
   useEffect(() => {
-    if (trails.length > 0 && !selectedTrailId) {
+    if (trails.length > 0 && (!selectedTrailId || !trails.some((t) => t.id === selectedTrailId))) {
       setSelectedTrailId(trails[0].id);
     }
   }, [trails, selectedTrailId]);
@@ -96,6 +99,15 @@ export function TrailsAdmin() {
     () => trails.find((t) => t.id === selectedTrailId) || trails[0],
     [trails, selectedTrailId]
   );
+
+  function invalidateAllTrailQueries() {
+    qc.invalidateQueries({ queryKey: ["trails"] });
+    qc.invalidateQueries({ queryKey: ["home_trails"] });
+    qc.invalidateQueries({ queryKey: ["trail_words"] });
+    qc.invalidateQueries({ queryKey: ["trilha-words"] });
+    qc.invalidateQueries({ queryKey: ["dictionary"] });
+    qc.invalidateQueries({ queryKey: ["dict_admin"] });
+  }
 
   return (
     <div className="space-y-6">
@@ -106,42 +118,68 @@ export function TrailsAdmin() {
             <Volume2 className="h-6 w-6 text-gold" /> Trilhas & Áudios Gravados
           </h2>
           <p className="text-xs text-foreground/70 mt-1">
-            Gerencie os passos individuais, envie arquivos de áudio gravados de cada palavra e organize as trilhas de aprendizado.
+            Crie novas trilhas, edite capas, adicione palavras com áudio gravado ou remova qualquer item.
           </p>
         </div>
 
-        <div className="flex gap-2 p-1 bg-black/30 rounded-xl">
-          <button
-            onClick={() => setActiveTab("steps")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
-              activeTab === "steps"
-                ? "bg-gold text-forest-deep shadow-lg"
-                : "text-foreground/70 hover:text-cream"
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn
+            onClick={() => {
+              setActiveTab("steps");
+              setShowNewTrailForm((v) => !v);
+            }}
+            className="text-xs py-2"
           >
-            <Volume2 className="h-4 w-4" /> Passos & Áudios das Trilhas
-          </button>
-          <button
-            onClick={() => setActiveTab("trails")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
-              activeTab === "trails"
-                ? "bg-gold text-forest-deep shadow-lg"
-                : "text-foreground/70 hover:text-cream"
-            }`}
-          >
-            <Layers className="h-4 w-4" /> Configuração das Trilhas
-          </button>
+            <Plus className="h-4 w-4" /> Nova Trilha
+          </Btn>
+
+          <div className="flex gap-2 p-1 bg-black/30 rounded-xl">
+            <button
+              onClick={() => setActiveTab("steps")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                activeTab === "steps"
+                  ? "bg-gold text-forest-deep shadow-lg"
+                  : "text-foreground/70 hover:text-cream"
+              }`}
+            >
+              <Volume2 className="h-4 w-4" /> Passos & Áudios
+            </button>
+            <button
+              onClick={() => setActiveTab("trails")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition flex items-center gap-2 ${
+                activeTab === "trails"
+                  ? "bg-gold text-forest-deep shadow-lg"
+                  : "text-foreground/70 hover:text-cream"
+              }`}
+            >
+              <Layers className="h-4 w-4" /> Gerenciar Trilhas ({trails.length})
+            </button>
+          </div>
         </div>
       </div>
+
+      {showNewTrailForm && activeTab === "steps" && (
+        <CreateTrailCard
+          nextOrder={(trails.length || 0) + 1}
+          onCancel={() => setShowNewTrailForm(false)}
+          onCreated={(created) => {
+            invalidateAllTrailQueries();
+            setSelectedTrailId(created.id);
+            setShowNewTrailForm(false);
+          }}
+        />
+      )}
 
       {activeTab === "steps" ? (
         <TrailStepsManager
           trails={trails}
           selectedTrail={selectedTrail}
           onSelectTrail={(id) => setSelectedTrailId(id)}
+          onOpenNewTrail={() => setShowNewTrailForm(true)}
+          onTrailUpdated={invalidateAllTrailQueries}
         />
       ) : (
-        <TrailsConfigManager trails={trails} />
+        <TrailsConfigManager trails={trails} onChanged={invalidateAllTrailQueries} />
       )}
     </div>
   );
@@ -155,14 +193,19 @@ function TrailStepsManager({
   trails,
   selectedTrail,
   onSelectTrail,
+  onOpenNewTrail,
+  onTrailUpdated,
 }: {
   trails: Trail[];
   selectedTrail?: Trail;
   onSelectTrail: (id: string) => void;
+  onOpenNewTrail: () => void;
+  onTrailUpdated: () => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterAudio, setFilterAudio] = useState<"all" | "with-audio" | "without-audio">("all");
+  const [editingSelectedTrail, setEditingSelectedTrail] = useState(false);
 
   const trailCategory = selectedTrail?.name ?? "Saudações";
 
@@ -303,7 +346,10 @@ function TrailStepsManager({
               return (
                 <button
                   key={t.id}
-                  onClick={() => onSelectTrail(t.id)}
+                  onClick={() => {
+                    onSelectTrail(t.id);
+                    setEditingSelectedTrail(false);
+                  }}
                   className={`px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-2 border ${
                     isSelected
                       ? "bg-gold text-forest-deep border-gold shadow-md scale-102"
@@ -319,7 +365,86 @@ function TrailStepsManager({
                 </button>
               );
             })}
+            <button
+              onClick={onOpenNewTrail}
+              className="px-4 py-2.5 rounded-xl font-bold text-sm transition flex items-center gap-1.5 border border-dashed border-gold/50 text-gold hover:bg-gold/15"
+            >
+              <Plus className="h-4 w-4" /> Adicionar Trilha
+            </button>
           </div>
+
+          {selectedTrail && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gold/10 text-xs">
+              <span className="text-foreground/70 truncate">
+                Trilha ativa: <strong className="text-cream">{selectedTrail.name}</strong>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSelectedTrail((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-gold/30 px-2.5 py-1.5 font-bold text-gold hover:bg-gold/10 transition"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> {editingSelectedTrail ? "Fechar Edição" : "Editar Trilha"}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm(`Tem certeza que deseja excluir a trilha "${selectedTrail.name}"?`)) return;
+                    if (words.length > 0 && confirm(`Esta trilha possui ${words.length} passo(s)/áudio(s). Deseja excluir também todos esses passos do dicionário?`)) {
+                      await supabase.from("dictionary").delete().eq("category", selectedTrail.name);
+                    }
+                    const { error } = await supabase.from("trails").delete().eq("id", selectedTrail.id);
+                    if (error) return toast.error("Erro ao excluir trilha: " + error.message);
+                    toast.success(`Trilha "${selectedTrail.name}" excluída!`);
+                    setEditingSelectedTrail(false);
+                    onTrailUpdated();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 px-2.5 py-1.5 font-bold text-rose-400 hover:bg-rose-500/15 transition"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Excluir Trilha
+                </button>
+              </div>
+            </div>
+          )}
+
+          {editingSelectedTrail && selectedTrail && (
+            <div className="pt-2">
+              <TrailRow
+                trail={selectedTrail}
+                onSave={async (updated) => {
+                  const prevName = selectedTrail.name;
+                  const { error } = await supabase
+                    .from("trails")
+                    .update({
+                      name: updated.name.trim(),
+                      description: updated.description,
+                      image_url: updated.image_url,
+                      order_index: updated.order_index,
+                      default_progress: updated.default_progress,
+                    })
+                    .eq("id", updated.id);
+                  if (error) return toast.error(error.message);
+                  if (prevName !== updated.name.trim()) {
+                    await supabase
+                      .from("dictionary")
+                      .update({ category: updated.name.trim() })
+                      .eq("category", prevName);
+                  }
+                  toast.success(`Trilha "${updated.name}" atualizada!`);
+                  setEditingSelectedTrail(false);
+                  onTrailUpdated();
+                }}
+                onDelete={async (id, name) => {
+                  if (!confirm(`Tem certeza que deseja excluir a trilha "${name}"?`)) return;
+                  const { error } = await supabase.from("trails").delete().eq("id", id);
+                  if (error) return toast.error(error.message);
+                  toast.success("Trilha removida com sucesso!");
+                  setEditingSelectedTrail(false);
+                  onTrailUpdated();
+                }}
+              />
+            </div>
+          )}
         </div>
       </Card>
 
@@ -630,11 +755,31 @@ function TrailWordRow({
 
             {/* Prévia do Áudio Atual (seja do banco ou do catálogo) */}
             {effectiveAudio && (
-              <div className="mt-2 flex items-center gap-3 p-2.5 rounded-xl bg-black/40 border border-gold/15">
+              <div className="mt-2 flex flex-wrap items-center gap-3 p-2.5 rounded-xl bg-black/40 border border-gold/15">
                 <span className="text-[11px] font-bold text-gold shrink-0 flex items-center gap-1">
                   <Volume2 className="h-3.5 w-3.5" /> Ouvir prévia:
                 </span>
                 <AudioPreviewPlayer src={effectiveAudio} className="flex-1 border-0 bg-transparent p-0" />
+                {w.audio_url && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!confirm("Remover o áudio gravado deste passo?")) return;
+                      const { error } = await supabase
+                        .from("dictionary")
+                        .update({ audio_url: null })
+                        .eq("id", w.id);
+                      if (error) return toast.error("Erro ao remover áudio: " + error.message);
+                      setW((prev) => ({ ...prev, audio_url: null }));
+                      toast.success("Áudio removido!");
+                      qc.invalidateQueries({ queryKey: ["trail_words", trailCategory] });
+                      qc.invalidateQueries({ queryKey: ["trilha-words"] });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 px-2.5 py-1 text-[11px] font-bold text-rose-400 hover:bg-rose-500/15 transition"
+                  >
+                    <Trash2 className="h-3 w-3" /> Remover Áudio
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -672,15 +817,22 @@ function TrailWordRow({
 }
 
 /* =========================================================================
-   GERENCIADOR DE CONFIGURAÇÃO DAS TRILHAS (CRIAR, EDITAR CAPAS E DADOS)
+   FORMULÁRIO COMPARTILHADO PARA CRIAR NOVA TRILHA
    ========================================================================= */
 
-function TrailsConfigManager({ trails }: { trails: Trail[] }) {
-  const qc = useQueryClient();
+function CreateTrailCard({
+  nextOrder,
+  onCreated,
+  onCancel,
+}: {
+  nextOrder: number;
+  onCreated: (created: Trail) => void;
+  onCancel?: () => void;
+}) {
   const [draft, setDraft] = useState({
     name: "",
     description: "",
-    order_index: (trails.length || 0) + 1,
+    order_index: nextOrder,
     default_progress: 0,
     image_url: "",
   });
@@ -690,24 +842,28 @@ function TrailsConfigManager({ trails }: { trails: Trail[] }) {
     if (!draft.name.trim()) return toast.error("Nome da trilha é obrigatório");
     setCreating(true);
     try {
-      const { error } = await supabase.from("trails").insert({
-        name: draft.name.trim(),
-        description: draft.description.trim() || null,
-        order_index: draft.order_index,
-        default_progress: draft.default_progress,
-        image_url: draft.image_url.trim() || null,
-      });
+      const { data, error } = await supabase
+        .from("trails")
+        .insert({
+          name: draft.name.trim(),
+          description: draft.description.trim() || null,
+          order_index: draft.order_index,
+          default_progress: draft.default_progress,
+          image_url: draft.image_url.trim() || null,
+        })
+        .select("*")
+        .single();
       if (error) throw error;
 
-      toast.success("Nova trilha criada com sucesso!");
+      toast.success(`Nova trilha "${draft.name.trim()}" criada com sucesso!`);
       setDraft({
         name: "",
         description: "",
-        order_index: (trails.length || 0) + 2,
+        order_index: nextOrder + 1,
         default_progress: 0,
         image_url: "",
       });
-      qc.invalidateQueries({ queryKey: ["trails"] });
+      if (data) onCreated(data as Trail);
     } catch (e: any) {
       toast.error("Erro ao criar trilha: " + e.message);
     } finally {
@@ -715,11 +871,113 @@ function TrailsConfigManager({ trails }: { trails: Trail[] }) {
     }
   }
 
+  return (
+    <Card className="border border-gold/40 bg-black/30">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="font-display text-lg font-black text-cream flex items-center gap-2">
+          <Plus className="h-5 w-5 text-gold" /> Criar Nova Trilha
+        </h3>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-lg p-1.5 text-foreground/60 hover:bg-white/10 hover:text-cream"
+            title="Fechar"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-foreground/60 mb-4">
+        Crie uma nova trilha temática para o aplicativo. Depois de criar, você já pode adicionar palavras e áudios nela.
+      </p>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Nome da Trilha">
+          <Input
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            placeholder="Ex: Frutas e Alimentos"
+          />
+        </Field>
+
+        <UploadOrUrl
+          label="Imagem de Capa da Trilha"
+          value={draft.image_url}
+          onChange={(url) => setDraft({ ...draft, image_url: url })}
+          onFile={async (file) => {
+            const tid = toast.loading("Enviando capa da trilha...");
+            try {
+              const url = await uploadTrailCoverFile(file);
+              setDraft((prev) => ({ ...prev, image_url: url }));
+              toast.success("Capa enviada!", { id: tid });
+            } catch (e: any) {
+              toast.error("Erro no upload da capa: " + e.message, { id: tid });
+            }
+          }}
+          accept="image/*"
+          placeholder="https://... ou envie do computador"
+        />
+
+        <Field label="Descrição">
+          <Textarea
+            rows={2}
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            placeholder="Apresentação da trilha para os alunos..."
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Ordem de Exibição">
+            <Input
+              type="number"
+              value={draft.order_index}
+              onChange={(e) => setDraft({ ...draft, order_index: +e.target.value })}
+            />
+          </Field>
+          <Field label="Progresso Inicial %">
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              value={draft.default_progress}
+              onChange={(e) => setDraft({ ...draft, default_progress: +e.target.value })}
+            />
+          </Field>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Btn onClick={handleAddTrail} disabled={creating}>
+          <Plus className="h-4 w-4" /> {creating ? "Criando Trilha..." : "Criar Trilha"}
+        </Btn>
+        {onCancel && (
+          <Btn variant="outline" onClick={onCancel}>
+            Cancelar
+          </Btn>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* =========================================================================
+   GERENCIADOR DE CONFIGURAÇÃO DAS TRILHAS (CRIAR, EDITAR CAPAS E DADOS)
+   ========================================================================= */
+
+function TrailsConfigManager({
+  trails,
+  onChanged,
+}: {
+  trails: Trail[];
+  onChanged: () => void;
+}) {
   async function handleUpdateTrail(t: Trail) {
     const { error } = await supabase
       .from("trails")
       .update({
-        name: t.name,
+        name: t.name.trim(),
         description: t.description,
         image_url: t.image_url,
         order_index: t.order_index,
@@ -729,87 +987,23 @@ function TrailsConfigManager({ trails }: { trails: Trail[] }) {
 
     if (error) return toast.error(error.message);
     toast.success(`Trilha "${t.name}" salva com sucesso!`);
-    qc.invalidateQueries({ queryKey: ["trails"] });
+    onChanged();
   }
 
   async function handleRemoveTrail(id: string, name: string) {
     if (!confirm(`Tem certeza que deseja excluir a trilha "${name}"?`)) return;
+    if (confirm(`Deseja excluir também todas as palavras/áudios cadastrados na trilha "${name}"? (Cancelar = manter palavras no dicionário)`)) {
+      await supabase.from("dictionary").delete().eq("category", name);
+    }
     const { error } = await supabase.from("trails").delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Trilha removida com sucesso!");
-    qc.invalidateQueries({ queryKey: ["trails"] });
+    onChanged();
   }
 
   return (
     <div className="space-y-6">
-      <Card className="border border-gold/25 bg-black/20">
-        <h3 className="font-display text-lg font-black text-cream mb-2 flex items-center gap-2">
-          <Plus className="h-5 w-5 text-gold" /> Criar Nova Trilha
-        </h3>
-        <p className="text-xs text-foreground/60 mb-4">
-          Crie uma nova trilha temática para o aplicativo.
-        </p>
-
-        <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Nome da Trilha">
-            <Input
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              placeholder="Ex: Frutas e Alimentos"
-            />
-          </Field>
-
-          <UploadOrUrl
-            label="Imagem de Capa da Trilha"
-            value={draft.image_url}
-            onChange={(url) => setDraft({ ...draft, image_url: url })}
-            onFile={async (file) => {
-              const tid = toast.loading("Enviando capa da trilha...");
-              try {
-                const url = await uploadTrailCoverFile(file);
-                setDraft((prev) => ({ ...prev, image_url: url }));
-                toast.success("Capa enviada!", { id: tid });
-              } catch (e: any) {
-                toast.error("Erro no upload da capa: " + e.message, { id: tid });
-              }
-            }}
-            accept="image/*"
-            placeholder="https://... ou envie do computador"
-          />
-
-          <Field label="Descrição">
-            <Textarea
-              rows={2}
-              value={draft.description}
-              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              placeholder="Apresentação da trilha para os alunos..."
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Ordem de Exibição">
-              <Input
-                type="number"
-                value={draft.order_index}
-                onChange={(e) => setDraft({ ...draft, order_index: +e.target.value })}
-              />
-            </Field>
-            <Field label="Progresso Inicial %">
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                value={draft.default_progress}
-                onChange={(e) => setDraft({ ...draft, default_progress: +e.target.value })}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <Btn onClick={handleAddTrail} disabled={creating} className="mt-4">
-          <Plus className="h-4 w-4" /> {creating ? "Criando Trilha..." : "Criar Trilha"}
-        </Btn>
-      </Card>
+      <CreateTrailCard nextOrder={(trails.length || 0) + 1} onCreated={() => onChanged()} />
 
       <div className="space-y-4">
         <h3 className="font-display text-base font-black text-cream flex items-center gap-2">

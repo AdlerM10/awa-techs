@@ -1,7 +1,17 @@
 export type TrailSlug = "saudacoes" | "familia" | "natureza" | "animais";
 
-export const TRAILS: Record<TrailSlug, {
-  slug: TrailSlug;
+export function toTrailSlug(name: string): string {
+  return (name || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export type TrailConfig = {
+  slug: string;
   name: string;
   emoji: string;
   color: string;
@@ -10,7 +20,41 @@ export const TRAILS: Record<TrailSlug, {
   groups?: { label: string; categories: string[] }[];
   certificate: { title: string; description: string; message: string };
   apoio: string;
-}> = {
+};
+
+export function buildDynamicTrail(
+  slug: string,
+  dbTrail?: { name: string; description?: string | null; image_url?: string | null } | null
+): TrailConfig | null {
+  if (slug in TRAILS) {
+    const base = TRAILS[slug as TrailSlug];
+    return dbTrail
+      ? {
+          ...base,
+          name: dbTrail.name || base.name,
+          intro: dbTrail.description || base.intro,
+        }
+      : base;
+  }
+  if (!dbTrail) return null;
+  const name = dbTrail.name;
+  return {
+    slug,
+    name,
+    emoji: "🌿",
+    color: "from-leaf/40 to-forest-deep/50",
+    intro: dbTrail.description || `Explore o vocabulário e os sons da trilha ${name} em Patxôhã.`,
+    categories: [name],
+    certificate: {
+      title: `🌿 CONCLUINTE DE ${name.toUpperCase()}`,
+      description: `Aprendeu as palavras, pronúncias e expressões da trilha ${name} com dedicação e respeito.`,
+      message: `🗣️ Professor Akuã diz:\n\n— Parabéns! Você completou toda a trilha "${name}". Cada palavra aprendida mantém viva a força e a memória do nosso povo.\n\nContinue praticando e compartilhando esse saber!`,
+    },
+    apoio: `🌿 — Cada palavra de ${name} guarda uma história viva.`,
+  };
+}
+
+export const TRAILS: Record<TrailSlug, TrailConfig> = {
   saudacoes: {
     slug: "saudacoes",
     name: "Saudações",
