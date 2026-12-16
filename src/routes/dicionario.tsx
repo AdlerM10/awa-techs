@@ -19,6 +19,15 @@ import { PremiumGate } from "@/components/PremiumGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useSubscription } from "@/hooks/use-subscription";
 
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { supabase } from "@/integrations/supabase/client";
+import { getSiteConfig } from "@/lib/admin-layout.functions";
+import {
+  normalizeDictionariesMeta,
+  type DictionaryEntryRow,
+  type DictionaryMeta,
+} from "@/lib/dictionary-import";
 import { playFast } from "@/lib/audio-play";
 import { getTrilhaAudioUrl } from "@/lib/trilhas-audio-catalog";
 import { useLastArea, setLastArea } from "@/lib/last-area";
@@ -127,6 +136,8 @@ type Verbete = {
   _headNorm: string;
   _glossNorm: string;
   categoria: string;
+  audioUrl?: string | null;
+  pronunciation?: string | null;
 };
 
 type Section = "ilustrado" | "pt-pat" | "pat-pt" | "numeros" | "gramatica";
@@ -301,6 +312,8 @@ function DictionaryPage() {
   const { isPremium } = useSubscription();
 
   const [section, setSection] = useState<Section>("ilustrado");
+  const [activeDictId, setActiveDictId] = useState<string>("patxoha-2015");
+  const [customDir, setCustomDir] = useState<"pt-ind" | "ind-pt">("pt-ind");
   const [ilCat, setIlCat] = useState<string>("numeros");
   const [ilVisible, setIlVisible] = useState(60);
   const [query, setQuery] = useState("");
@@ -317,16 +330,89 @@ function DictionaryPage() {
     return () => window.clearTimeout(id);
   }, [query]);
 
-  const isWordList = section === "pt-pat" || section === "pat-pt";
-  const source = section === "pt-pat" ? PT_PAT : PAT_PT;
-  const letters = section === "pt-pat" ? PT_PAT_LETTERS : PAT_PT_LETTERS;
+  const getConfigFn = useServerFn(getSiteConfig);
+  const { data: rawDictsMeta } = useQuery({
+    queryKey: ["site_config", "dictionaries_meta"],
+    queryFn: () => getConfigFn({ data: "dictionaries_meta" }),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const publishedCustomDicts = useMemo<DictionaryMeta[]>(() => {
+    return normalizeDictionariesMeta(rawDictsMeta).filter((d) => d.is_published);
+  }, [rawDictsMeta]);
+
+  const activeCustomDict = useMemo(
+    () => publishedCustomDicts.find((d) => d.id === activeDictId) ?? null,
+    [publishedCustomDicts, activeDictId],
+  );
+
+  const { data: customEntries = [] } = useQuery({
+    queryKey: ["dictionary", "public", activeCustomDict?.language ?? ""],
+    enabled: !!activeCustomDict,
+    queryFn: async () => {
+      const lang = activeCustomDict!.language;
+      const pageSize = 1000;
+      let from = 0;
+      const all: DictionaryEntryRow[] = [];
+      while (true) {
+        const { data, error } = await supabase
+          .from("dictionary")
+          .select("*")
+          .eq("language", lang)
+          .order("term_indigenous", { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        const rows = (data ?? []) as DictionaryEntryRow[];
+        all.push(...rows);
+        if (rows.length < pageSize) break;
+        from += pageSize;
+      }
+      return all;
+    },
+  });
+
+  const customVerbetes = useMemo<Verbete[]>(() => {
+    if (!activeCustomDict) return [];
+    return customEntries.map((r) => {
+      const head = customDir === "pt-ind" ? r.term_pt : r.term_indigenous;
+      const gloss = customDir === "pt-ind" ? r.term_indigenous : r.term_pt;
+      const v = toVerbete(
+        r.id,
+        head,
+        gloss,
+        r.term_indigenous,
+        1,
+        r.category || "Geral",
+        r.example ?? undefined,
+      );
+      v.audioUrl = r.audio_url;
+      v.pronunciation = r.pronunciation;
+      return v;
+    });
+  }, [activeCustomDict, customEntries, customDir]);
+
+  const customLetters = useMemo(() => letterCounts(customVerbetes), [customVerbetes]);
+
+  const customCategories = useMemo(() => {
+    const set = new Set<string>(["Todas"]);
+    for (const v of customVerbetes) {
+      if (v.categoria) set.add(v.categoria);
+    }
+    return Array.from(set);
+  }, [customVerbetes]);
+
+  const isCustomMode = !!activeCustomDict;
+  const isWordList = isCustomMode || section === "pt-pat" || section === "pat-pt";
+  const source = isCustomMode ? customVerbetes : section === "pt-pat" ? PT_PAT : PAT_PT;
+  const letters = isCustomMode ? customLetters : section === "pt-pat" ? PT_PAT_LETTERS : PAT_PT_LETTERS;
+  const activeCategories = isCustomMode ? customCategories : [...CATEGORIES];
 
   useEffect(() => {
     setLetter("Todas");
     setVisibleCount(120);
     setQuery("");
     setCategory("Todas");
-  }, [section]);
+  }, [section, activeDictId]);
 
   useEffect(() => {
     setVisibleCount(120);
@@ -355,6 +441,10 @@ function DictionaryPage() {
   }, [isWordList, source, debouncedQuery, letter, sort, category]);
 
   function invertDirection() {
+    if (isCustomMode) {
+      setCustomDir((d) => (d === "pt-ind" ? "ind-pt" : "pt-ind"));
+      return;
+    }
     setSection((current) => (current === "pt-pat" ? "pat-pt" : "pt-pat"));
   }
 
@@ -471,9 +561,11 @@ function DictionaryPage() {
           </Link>
           <div className="text-center">
             <div className="font-display text-2xl font-black tracking-tight text-cream md:text-3xl">
-              PATXÔHÃ
+              {activeCustomDict ? activeCustomDict.name.toUpperCase() : "PATXÔHÃ"}
             </div>
-            <div className="text-[11px] font-semibold text-cream/70">Dicionário Digital</div>
+            <div className="text-[11px] font-semibold text-cream/70">
+              {activeCustomDict ? `Dicionário · ${activeCustomDict.language}` : "Dicionário Digital"}
+            </div>
           </div>
           <button
             type="button"
@@ -487,7 +579,73 @@ function DictionaryPage() {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 md:px-8">
+        {publishedCustomDicts.length > 0 && (
+          <section className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveDictId("patxoha-2015")}
+              className={`rounded-full px-4 py-2 text-xs font-black transition ${
+                !activeCustomDict
+                  ? "bg-gold text-forest-deep shadow-md"
+                  : "border border-gold/30 bg-forest-deep/60 text-cream hover:border-gold/60"
+              }`}
+            >
+              📖 Patxôhã 2015 (Oficial)
+            </button>
+            {publishedCustomDicts.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setActiveDictId(d.id)}
+                className={`rounded-full px-4 py-2 text-xs font-black transition ${
+                  activeDictId === d.id
+                    ? "bg-gold text-forest-deep shadow-md"
+                    : "border border-gold/30 bg-forest-deep/60 text-cream hover:border-gold/60"
+                }`}
+              >
+                📚 {d.name}
+              </button>
+            ))}
+          </section>
+        )}
+
         <section className="mt-5 space-y-4">
+          {isCustomMode && activeCustomDict ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCustomDir("pt-ind")}
+                aria-pressed={customDir === "pt-ind"}
+                className={`flex-1 min-w-[220px] rounded-full px-6 py-4 text-center font-display text-base font-black transition md:text-lg ${
+                  customDir === "pt-ind"
+                    ? "bg-[oklch(0.80_0.16_135)] text-forest-deep shadow-lg"
+                    : "bg-cream text-forest-deep hover:brightness-105"
+                }`}
+              >
+                Português <span className="mx-1 opacity-60">→</span> {activeCustomDict.language}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomDir("ind-pt")}
+                aria-pressed={customDir === "ind-pt"}
+                className={`flex-1 min-w-[220px] rounded-full px-6 py-4 text-center font-display text-base font-black transition md:text-lg ${
+                  customDir === "ind-pt"
+                    ? "bg-[oklch(0.80_0.16_135)] text-forest-deep shadow-lg"
+                    : "bg-cream text-forest-deep hover:brightness-105"
+                }`}
+              >
+                {activeCustomDict.language} <span className="mx-1 opacity-60">→</span> Português
+              </button>
+              <button
+                type="button"
+                onClick={invertDirection}
+                aria-label="Inverter direção do dicionário"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[oklch(0.80_0.16_135)] text-forest-deep shadow-lg transition hover:brightness-105"
+              >
+                <ArrowLeftRight className="h-5 w-5" />
+              </button>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -546,6 +704,7 @@ function DictionaryPage() {
               🔢 Palavras e Números
             </button>
           </div>
+          )}
 
           <div className="relative">
             <Search className="absolute left-5 top-1/2 h-4 w-4 -translate-y-1/2 text-forest-deep/50" />
@@ -579,7 +738,9 @@ function DictionaryPage() {
                   : section === "numeros"
                   ? `${numerosGroups.reduce((n, g) => n + g.items.length, 0)} palavras`
                   : `${gramaticaLines.length} linhas`}
-              <span className="ml-2 opacity-60">· {SOURCE_LABEL}</span>
+              <span className="ml-2 opacity-60">
+                · {activeCustomDict ? activeCustomDict.source || activeCustomDict.language : SOURCE_LABEL}
+              </span>
             </div>
             {isWordList && (
               <div className="flex gap-1">
@@ -608,11 +769,11 @@ function DictionaryPage() {
         {isWordList && (
           <section className="mt-4 card-elev rounded-2xl p-3 space-y-3">
             <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {CATEGORIES.map((item) => (
+              {activeCategories.map((item) => (
                 <button
                   key={item}
                   type="button"
-                  onClick={() => setCategory(item)}
+                  onClick={() => setCategory(item as any)}
                   aria-pressed={category === item}
                   className={`shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
                     category === item
@@ -657,7 +818,7 @@ function DictionaryPage() {
           </section>
         )}
 
-        {section === "ilustrado" && (
+        {!isCustomMode && section === "ilustrado" && (
           <section className="mt-5">
             <div className="flex flex-wrap gap-3">
               {ILUSTRADO_CATEGORIAS.map((c, i) => {
@@ -710,7 +871,7 @@ function DictionaryPage() {
 
 
         <section className="mt-5">
-          {section === "ilustrado" ? (
+          {!isCustomMode && section === "ilustrado" ? (
             ilustradoItems.length === 0 ? (
               <div className="text-center text-foreground/60 py-12">{t("dictionary.empty")}</div>
             ) : (
@@ -786,7 +947,7 @@ function DictionaryPage() {
                     </div>
                     <div className="grid gap-3 md:grid-cols-2">
                       {items.map((e) => (
-                        <PlayableCard key={e.id} text={e.patxoha} audioUrl={null}>
+                        <PlayableCard key={e.id} text={e.patxoha} audioUrl={e.audioUrl ?? null}>
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -798,15 +959,22 @@ function DictionaryPage() {
                               <div className="mt-1 text-sm text-foreground/80 break-words">
                                 <span className="text-gold">→</span> {e.gloss}
                               </div>
+                              {e.pronunciation && (
+                                <div className="mt-1 text-xs text-gold/80">
+                                  Pronúncia: <span className="italic">{e.pronunciation}</span>
+                                </div>
+                              )}
                               {e.categoria !== "Geral" && (
                                 <span className="mt-2 inline-flex rounded-full border border-leaf/25 bg-leaf/10 px-2 py-0.5 text-[10px] font-bold text-leaf">
                                   {e.categoria}
                                 </span>
                               )}
                             </div>
-                            <span className="shrink-0 chip-gold rounded-full px-2 py-0.5 text-[10px] font-bold">
-                              p. {e.pagina}
-                            </span>
+                            {!isCustomMode && (
+                              <span className="shrink-0 chip-gold rounded-full px-2 py-0.5 text-[10px] font-bold">
+                                p. {e.pagina}
+                              </span>
+                            )}
                           </div>
                           {e.raw && (
                             <div className="mt-2 rounded-lg border border-gold/15 bg-card/40 px-3 py-2 text-[11px] italic text-foreground/70 break-words">
