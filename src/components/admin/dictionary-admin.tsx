@@ -486,18 +486,29 @@ export function DictionaryAdmin() {
         );
       }
 
-      toast.loading(`Enviando PDF e extraindo verbetes (${numPages} págs.)...`, { id: tid });
+      toast.loading(`Extraindo verbetes (${numPages} págs.)...`, { id: tid });
 
-      const path = `dictionary/pdfs/${crypto.randomUUID()}.pdf`;
-      const { error: upErr } = await supabase.storage.from("songs").upload(path, file, {
-        contentType: "application/pdf",
-        upsert: false,
-      });
-      if (upErr) throw upErr;
-      const { data: signed, error: signErr } = await supabase.storage
-        .from("songs")
-        .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
-      if (signErr || !signed?.signedUrl) throw signErr ?? new Error("Falha ao gerar link do PDF.");
+      // Upload do PDF para o Storage é opcional (não bloqueia a extração se o bucket não existir)
+      let pdfUrl = "";
+      for (const bucket of ["songs", "site-media", "videos"]) {
+        try {
+          const path = `dictionary/pdfs/${crypto.randomUUID()}.pdf`;
+          const { error: upErr } = await supabase.storage.from(bucket).upload(path, file, {
+            contentType: "application/pdf",
+            upsert: false,
+          });
+          if (upErr) continue;
+          const { data: signed } = await supabase.storage
+            .from(bucket)
+            .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
+          if (signed?.signedUrl) {
+            pdfUrl = signed.signedUrl;
+            break;
+          }
+        } catch {
+          // ignora e tenta próximo bucket
+        }
+      }
 
       const res = await extractPdfFn({
         data: { text, targetLanguage: pdfTargetLang.trim() },
@@ -505,7 +516,7 @@ export function DictionaryAdmin() {
 
       setPdfPreview({
         fileName: file.name,
-        pdfUrl: signed.signedUrl,
+        pdfUrl,
         entries: res.entries,
         duplicatesRemoved: res.duplicatesRemoved,
         errorsCount: res.errorsCount,
@@ -570,7 +581,7 @@ export function DictionaryAdmin() {
 
       const nextPdfMeta = {
         file_name: pdfPreview.fileName,
-        pdf_url: pdfPreview.pdfUrl,
+        pdf_url: pdfPreview.pdfUrl || null,
         language: lang,
         word_count: done + existingKeys.size,
         replaced_official_2015: lang.toLowerCase() === "patxôhã" ? true : Boolean((pdfMeta as any)?.replaced_official_2015),
