@@ -479,10 +479,10 @@ function DictionaryPage() {
 
   const isCustomMode = !!activeCustomDict;
   const isWordList = isCustomMode || section === "pt-pat" || section === "pat-pt";
-  const effectivePtPat = useDbPatxoha ? dbPatxohaPtPat : PT_PAT;
-  const effectivePatPt = useDbPatxoha ? dbPatxohaPatPt : PAT_PT;
-  const effectivePtPatLetters = useDbPatxoha ? dbPatxohaPtPatLetters : PT_PAT_LETTERS;
-  const effectivePatPtLetters = useDbPatxoha ? dbPatxohaPatPtLetters : PAT_PT_LETTERS;
+  const effectivePtPat = useDbPatxoha && dbPatxohaPtPat.length > 0 ? dbPatxohaPtPat : PT_PAT;
+  const effectivePatPt = useDbPatxoha && dbPatxohaPatPt.length > 0 ? dbPatxohaPatPt : PAT_PT;
+  const effectivePtPatLetters = useDbPatxoha && dbPatxohaPtPat.length > 0 ? dbPatxohaPtPatLetters : PT_PAT_LETTERS;
+  const effectivePatPtLetters = useDbPatxoha && dbPatxohaPatPt.length > 0 ? dbPatxohaPatPtLetters : PAT_PT_LETTERS;
   const source = isCustomMode ? customVerbetes : section === "pt-pat" ? effectivePtPat : effectivePatPt;
   const letters = isCustomMode ? customLetters : section === "pt-pat" ? effectivePtPatLetters : effectivePatPtLetters;
   const activeCategories = isCustomMode ? customCategories : [...CATEGORIES];

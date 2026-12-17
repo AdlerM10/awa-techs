@@ -27,8 +27,7 @@ import {
   FileText,
 } from "lucide-react";
 import { Field, Input, Textarea, Btn, Card, UploadOrUrl } from "./ui";
-import { extractDictionaryFromPdfText } from "@/lib/dictionary-pdf.functions";
-import { extractTextFromPdfFile } from "@/lib/pdf-text";
+import { extractTextFromPdfFile, parsePdfDictionaryText } from "@/lib/pdf-text";
 import { TRILHAS_SEED_WORDS } from "@/data/trilhas-seed";
 import patxohaDict from "@/data/patxoha-dictionary.json";
 import {
@@ -439,10 +438,10 @@ export function DictionaryAdmin() {
     }
   }
 
-  // Official PDF Patxôhã + Custom PDF upload/delete
-  const extractPdfFn = useServerFn(extractDictionaryFromPdfText);
+  // Official PDF Patxôhã + Custom PDF upload/delete (100% local, sem dependência de IA/Lovable)
   const [importingPdf, setImportingPdf] = useState(false);
   const [pdfTargetLang, setPdfTargetLang] = useState("Patxôhã");
+  const [pdfDirection, setPdfDirection] = useState<"pt-left" | "ind-left">("pt-left");
   const [pdfReplaceMode, setPdfReplaceMode] = useState(true);
   const [pdfProcessing, setPdfProcessing] = useState(false);
   const [pdfDeleting, setPdfDeleting] = useState(false);
@@ -510,16 +509,19 @@ export function DictionaryAdmin() {
         }
       }
 
-      const res = await extractPdfFn({
-        data: { text, targetLanguage: pdfTargetLang.trim() },
-      });
+      const res = parsePdfDictionaryText(text, pdfTargetLang.trim(), pdfDirection);
+      if (res.entries.length === 0) {
+        throw new Error(
+          `Nenhum verbete no formato "palavra - tradução" foi encontrado em "${file.name}". Verifique o PDF ou use 'Importar Novo (Lote)' com CSV/JSON.`,
+        );
+      }
 
       setPdfPreview({
         fileName: file.name,
         pdfUrl,
         entries: res.entries,
         duplicatesRemoved: res.duplicatesRemoved,
-        errorsCount: res.errorsCount,
+        errorsCount: 0,
       });
       toast.success(`${res.entries.length} verbetes extraídos de "${file.name}"! Confira a prévia e clique em Salvar.`, {
         id: tid,
@@ -1441,7 +1443,17 @@ export function DictionaryAdmin() {
                   ))}
                 </datalist>
               </Field>
-              <div className="flex items-end pb-2">
+              <Field label="Formato das linhas no PDF">
+                <select
+                  value={pdfDirection}
+                  onChange={(e) => setPdfDirection(e.target.value as "pt-left" | "ind-left")}
+                  className="w-full rounded-xl border border-gold/25 bg-[oklch(0.14_0.04_145)] px-3 py-2 text-sm text-cream"
+                >
+                  <option value="pt-left">Português - Língua Indígena</option>
+                  <option value="ind-left">Língua Indígena - Português</option>
+                </select>
+              </Field>
+              <div className="flex items-end pb-2 md:col-span-2">
                 <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground/80 cursor-pointer">
                   <input
                     type="checkbox"
