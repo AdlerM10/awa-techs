@@ -169,7 +169,7 @@ function AudioPlayBtn({
       setStatus("idle");
     }, 4000);
 
-    // Prioridade total: áudio oficial baixado da trilha (0 tokens de IA)
+    // Prioridade total: áudio gravado/enviado no banco ou catálogo oficial da trilha
     const effectiveUrl = audioUrl || getTrilhaAudioUrl(text);
 
     if (effectiveUrl) {
@@ -182,13 +182,21 @@ function AudioPlayBtn({
         await playFast(effectiveUrl);
         return;
       } catch (err) {
-        console.warn("Falha ao tocar áudio da trilha:", err);
+        console.warn("Falha ao tocar áudio da trilha, usando fallback TTS:", err);
       }
     }
 
-    // Sem áudio disponível ou falha: reseta estado imediatamente
-    setStatus("idle");
-    if (timerRef.current) clearTimeout(timerRef.current);
+    // Fallback seguro: se não houver áudio gravado ou o formato falhar, usa speak() para não ficar mudo
+    speak(
+      text,
+      "pt-BR",
+      0.9,
+      () => setStatus("playing"),
+      () => {
+        setStatus("idle");
+        if (timerRef.current) clearTimeout(timerRef.current);
+      },
+    );
   }
 
   if (variant === "kids-pill") {

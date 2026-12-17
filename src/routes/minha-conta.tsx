@@ -215,11 +215,11 @@ function MinhaContaPage() {
   }
 
   const priceLabels: Record<string, string> = {
-    awa_infantil_monthly: "Infantil Mensal (R$ 29,90)",
+    awa_infantil_monthly: "Infantil Mensal (R$ 30,00)",
     awa_infantil_semestral: "Infantil Semestral (R$ 149,90)",
-    awa_adulto_monthly: "Adulto Mensal (R$ 39,90)",
+    awa_adulto_monthly: "Adulto Mensal (R$ 40,00)",
     awa_adulto_semestral: "Adulto Semestral (R$ 199,90)",
-    awa_premium_monthly: "Premium Mensal (R$ 29,90)",
+    awa_premium_monthly: "Premium Mensal (R$ 30,00)",
     awa_premium_semestral: "Premium Semestral (R$ 149,90)",
   };
 
@@ -579,7 +579,7 @@ function MinhaContaPage() {
               <div className="rounded-3xl border border-[#e8e4dc] bg-white p-6 shadow-xs md:p-8">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#1b4332]">Infantil</div>
                 <div className="mt-2 flex items-baseline gap-1">
-                  <span className="font-display text-4xl font-black text-[#11231b]">R$ 29,90</span>
+                  <span className="font-display text-4xl font-black text-[#11231b]">R$ 30,00</span>
                   <span className="text-sm text-[#6b7280]">/mês</span>
                 </div>
                 <p className="mt-2 text-sm text-[#4b5563]">
@@ -606,11 +606,11 @@ function MinhaContaPage() {
               <div className="rounded-3xl border border-[#e8e4dc] bg-white p-6 shadow-xs md:p-8">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#b47e28]">Adulto</div>
                 <div className="mt-2 flex items-baseline gap-1">
-                  <span className="font-display text-4xl font-black text-[#11231b]">R$ 29,90</span>
+                  <span className="font-display text-4xl font-black text-[#11231b]">R$ 40,00</span>
                   <span className="text-sm text-[#6b7280]">/mês</span>
                 </div>
                 <p className="mt-2 text-sm text-[#4b5563]">
-                  Dicionário, tradutor, Professor Akuã e conteúdo cultural. Ou semestral R$ 149,90.
+                  Dicionário, tradutor, Professor Akuã e conteúdo cultural. Ou semestral R$ 199,90.
                 </p>
                 <div className="mt-5 grid gap-2 sm:grid-cols-2">
                   <button

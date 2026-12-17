@@ -50,13 +50,14 @@ function getSharedAudio(): HTMLAudioElement {
 /** Desbloqueia o pipeline de áudio no clique do usuário (necessário para iOS/Safari/Chrome mobile) */
 export function primeAudio() {
   if (typeof window === "undefined") return;
-  const a = getSharedAudio();
+  getSharedAudio();
   if (!unlocked) {
+    unlocked = true;
     try {
-      a.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-      a.play().then(() => {
-        unlocked = true;
-      }).catch(() => {});
+      // Usa um elemento separado para não competir com sharedAudio.src / playFast()
+      const primer = new Audio("data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA");
+      primer.volume = 0;
+      void primer.play().catch(() => {});
     } catch {}
   }
 }

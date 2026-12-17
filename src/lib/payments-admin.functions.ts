@@ -10,9 +10,9 @@ const PRICE_IDS = [
 ] as const;
 
 const EXPECTED: Record<string, { label: string; amount: number; months: number }> = {
-  awa_infantil_monthly: { label: "Infantil Mensal", amount: 2990, months: 1 },
+  awa_infantil_monthly: { label: "Infantil Mensal", amount: 3000, months: 1 },
   awa_infantil_semestral: { label: "Infantil Semestral", amount: 14990, months: 6 },
-  awa_adulto_monthly: { label: "Adulto Mensal", amount: 3990, months: 1 },
+  awa_adulto_monthly: { label: "Adulto Mensal", amount: 4000, months: 1 },
   awa_adulto_semestral: { label: "Adulto Semestral", amount: 19990, months: 6 },
 };
 

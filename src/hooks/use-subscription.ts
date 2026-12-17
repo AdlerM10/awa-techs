@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getPaddleEnvironment } from "@/lib/paddle";
+import { checkClientPlanAccess } from "@/lib/plan-access";
 import { useAuth } from "@/hooks/use-auth";
 
 export type PlanTier = "infantil" | "adulto" | "premium" | null;
@@ -72,15 +73,15 @@ export function useSubscription() {
         return { subs: subs ?? [], hasInfantil: true, hasAdulto: true };
       }
 
-      // Acesso liberado manualmente pelo administrador (email/celular na lista
-      // de liberação) também abre a área correspondente.
+      // Acesso liberado manualmente pelo administrador (user_roles 'premium' ou
+      // lista de liberação) também abre a área correspondente.
       if (!hasInfantil || !hasAdulto) {
-        const [{ data: okInfantil }, { data: okAdulto }] = await Promise.all([
-          supabase.rpc("has_plan_access", { _user_id: user.id, _plan: "infantil", _check_env: env }),
-          supabase.rpc("has_plan_access", { _user_id: user.id, _plan: "adulto", _check_env: env }),
+        const [okInfantil, okAdulto] = await Promise.all([
+          hasInfantil ? Promise.resolve(true) : checkClientPlanAccess(user.id, "infantil"),
+          hasAdulto ? Promise.resolve(true) : checkClientPlanAccess(user.id, "adulto"),
         ]);
-        hasInfantil = hasInfantil || !!okInfantil;
-        hasAdulto = hasAdulto || !!okAdulto;
+        hasInfantil = hasInfantil || okInfantil;
+        hasAdulto = hasAdulto || okAdulto;
       }
       return { subs: subs ?? [], hasInfantil, hasAdulto };
     },

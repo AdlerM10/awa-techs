@@ -25,7 +25,7 @@ import {
   ChevronUp,
   FolderPlus,
 } from "lucide-react";
-import { Field, Input, Textarea, Btn, Card } from "./ui";
+import { Field, Input, Textarea, Btn, Card, UploadOrUrl } from "./ui";
 import patxohaDict from "@/data/patxoha-dictionary.json";
 import {
   type DictionaryEntryRow,
@@ -740,7 +740,9 @@ export function DictionaryAdmin() {
                 onChange={(v: string) => setDraft({ ...draft, audio_url: v })}
                 onFile={async (file: File) => {
                   const path = `dictionary/audio/${crypto.randomUUID()}.${(file.name.split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
-                  const { error } = await supabase.storage.from("songs").upload(path, file);
+                  const { error } = await supabase.storage.from("songs").upload(path, file, {
+                    contentType: file.type || "audio/mpeg",
+                  });
                   if (error) return toast.error(error.message);
                   const { data } = await supabase.storage.from("songs").createSignedUrl(path, 60 * 60 * 24 * 365);
                   setDraft({ ...draft, audio_url: data?.signedUrl || "" });
@@ -1195,7 +1197,9 @@ function EntryRow({ entry, categories }: { entry: DictionaryEntryRow; categories
           onChange={(v: string) => setE({ ...e, audio_url: v })}
           onFile={async (file: File) => {
             const path = `dictionary/audio/${crypto.randomUUID()}.${(file.name.split(".").pop() ?? "bin").toLowerCase().replace(/[^a-z0-9]/g, "")}`;
-            const { error } = await supabase.storage.from("songs").upload(path, file);
+            const { error } = await supabase.storage.from("songs").upload(path, file, {
+              contentType: file.type || "audio/mpeg",
+            });
             if (error) return toast.error(error.message);
             const { data } = await supabase.storage.from("songs").createSignedUrl(path, 60 * 60 * 24 * 365);
             setE({ ...e, audio_url: data?.signedUrl || "" });
@@ -1219,69 +1223,5 @@ function EntryRow({ entry, categories }: { entry: DictionaryEntryRow; categories
         </Btn>
       </div>
     </Card>
-  );
-}
-
-function UploadOrUrl({
-  label,
-  value,
-  onChange,
-  onFile,
-  accept,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  onFile: (f: File) => unknown;
-  accept: string;
-}) {
-  const [busy, setBusy] = useState(false);
-  const isAudio = accept.includes("audio");
-
-  return (
-    <Field label={label}>
-      <div className="flex flex-col gap-2">
-        <div className="flex gap-2 items-center">
-          <Input
-            className="w-full text-xs"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="https://..."
-          />
-          {value && (
-            <button
-              type="button"
-              onClick={() => onChange("")}
-              className="text-xs text-foreground/50 hover:text-destructive px-1.5 py-0.5 rounded"
-              title="Limpar campo"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-        <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-gold/40 bg-card/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10 transition active:scale-95">
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-          {busy ? "Enviando arquivo..." : "Escolher Áudio do Computador"}
-          <input
-            type="file"
-            accept={accept}
-            disabled={busy}
-            className="hidden"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              setBusy(true);
-              try {
-                await onFile(f);
-              } finally {
-                setBusy(false);
-                e.currentTarget.value = "";
-              }
-            }}
-          />
-        </label>
-        {isAudio && value && <audio controls src={value} preload="metadata" className="h-8 w-full mt-1" />}
-      </div>
-    </Field>
   );
 }

@@ -18,15 +18,22 @@ export async function assertPremium(
     return;
   }
 
-  // Admins always allowed
+  // Admins e usuários liberados manualmente (role 'premium' não expirado) sempre permitidos
   try {
-    const { data: isAdmin } = await ctx.supabase.rpc("has_role", {
-      _user_id: ctx.userId,
-      _role: "admin",
-    });
-    if (isAdmin) return;
+    const { data: roles } = await ctx.supabase
+      .from("user_roles")
+      .select("role, expires_at")
+      .eq("user_id", ctx.userId)
+      .in("role", ["admin", "premium"]);
+    const now = Date.now();
+    const hasManualAccess = (roles ?? []).some(
+      (r: any) =>
+        r.role === "admin" ||
+        (r.role === "premium" && (!r.expires_at || new Date(r.expires_at).getTime() > now)),
+    );
+    if (hasManualAccess) return;
   } catch (e) {
-    console.warn("[assertPremium] has_role check failed:", e);
+    console.warn("[assertPremium] user_roles check failed:", e);
   }
 
   try {

@@ -58,7 +58,8 @@ function TermosPage() {
       <h2 className="mt-6 font-display text-xl font-bold text-[#1b4332]">3. Planos e cobrança</h2>
       <ul className="mt-2 list-disc space-y-1 pl-6">
         <li><b>Básico</b> (grátis): saudações, home, planos e biografia.</li>
-        <li><b>Premium Mensal</b>: R$ 29,90/mês, renovação automática mensal.</li>
+        <li><b>Infantil Mensal</b>: R$ 30,00/mês, renovação automática mensal.</li>
+        <li><b>Adulto Mensal</b>: R$ 40,00/mês, renovação automática mensal.</li>
         <li><b>Premium Semestral</b>: R$ 149,90 a cada 6 meses, renovação automática.</li>
       </ul>
       <p className="mt-2">

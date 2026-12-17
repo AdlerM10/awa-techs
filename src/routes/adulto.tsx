@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { getPaddleEnvironment } from "@/lib/paddle";
+import { checkClientPlanAccess } from "@/lib/plan-access";
 import { setLastArea } from "@/lib/last-area";
 
 import { BilingualVideoCard } from "@/components/home/bilingual-video-card";
@@ -26,11 +26,7 @@ export const Route = createFileRoute("/adulto")({
     // `reloadDocument`: rota client-only — trocar de página no cliente após o
     // SSR do placeholder gera divergência de hidratação.
     if (!data.user) throw redirect({ to: "/auth", reloadDocument: true });
-    const { data: hasAccess } = await supabase.rpc("has_plan_access", {
-      _user_id: data.user.id,
-      _plan: "adulto",
-      _check_env: getPaddleEnvironment(),
-    });
+    const hasAccess = await checkClientPlanAccess(data.user.id, "adulto");
     if (!hasAccess) {
       throw redirect({
         to: "/planos",

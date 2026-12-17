@@ -15,7 +15,7 @@ export const Route = createFileRoute("/planos")({
       {
         name: "description",
         content:
-          "Escolha sua assinatura AWÃ TECH: Infantil (R$ 29,90/mês ou R$ 149,90/semestre) ou Adulto (R$ 39,90/mês ou R$ 199,90/semestre).",
+          "Escolha sua assinatura AWÃ TECH: Infantil (R$ 30,00/mês ou R$ 149,90/semestre) ou Adulto (R$ 40,00/mês ou R$ 199,90/semestre).",
       },
       { property: "og:title", content: "Planos AWÃ TECH" },
       {
@@ -137,7 +137,7 @@ function PlanosPage() {
             benefits={infantilBenefits}
             monthlyId="awa_infantil_monthly"
             semestralId="awa_infantil_semestral"
-            monthlyPrice="R$ 29,90"
+            monthlyPrice="R$ 30,00"
             semestralPrice="R$ 149,90"
             semestralEquivalent="Equivale a R$ 24,98/mês. Cobrado a cada 6 meses."
             savingsBadge="Melhor valor · economize 17%"
@@ -172,7 +172,7 @@ function PlanosPage() {
             benefits={adultoBenefits}
             monthlyId="awa_adulto_monthly"
             semestralId="awa_adulto_semestral"
-            monthlyPrice="R$ 39,90"
+            monthlyPrice="R$ 40,00"
             semestralPrice="R$ 199,90"
             semestralEquivalent="Equivale a R$ 33,31/mês. Cobrado a cada 6 meses."
             savingsBadge="Melhor valor · economize 16%"

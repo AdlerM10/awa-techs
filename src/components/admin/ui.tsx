@@ -1,4 +1,6 @@
 import { useState, type InputHTMLAttributes, type TextareaHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import { toast } from "sonner";
+import { isRecordingSupported, useVoiceRecorder } from "@/lib/voice-recorder";
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -80,7 +82,7 @@ export function UploadOrUrl({
   label: string;
   value: string;
   onChange: (v: string) => void;
-  onFile: (f: File) => Promise<void> | void;
+  onFile: (f: File) => Promise<unknown> | unknown;
   accept: string;
   busy?: boolean;
   placeholder?: string;
@@ -91,6 +93,30 @@ export function UploadOrUrl({
   const busy = externalBusy || internalBusy;
   const isAudio = previewAudio ?? accept.includes("audio");
   const isImage = previewImage ?? accept.includes("image");
+  const recorder = useVoiceRecorder();
+
+  async function handleToggleRecord() {
+    if (recorder.state === "idle") {
+      const ok = await recorder.start();
+      if (!ok) {
+        toast.error("Não foi possível acessar o microfone. Verifique a permissão do navegador.");
+      }
+      return;
+    }
+    if (recorder.state === "recording") {
+      const file = await recorder.stop();
+      if (!file) {
+        toast.error("Nenhum áudio foi capturado.");
+        return;
+      }
+      setInternalBusy(true);
+      try {
+        await onFile(file);
+      } finally {
+        setInternalBusy(false);
+      }
+    }
+  }
 
   return (
     <Field label={label}>
@@ -139,6 +165,25 @@ export function UploadOrUrl({
               }}
             />
           </label>
+          {isAudio && isRecordingSupported() && (
+            <button
+              type="button"
+              disabled={busy || recorder.state === "requesting"}
+              onClick={handleToggleRecord}
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition active:scale-95 disabled:opacity-50 ${
+                recorder.state === "recording"
+                  ? "border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse"
+                  : "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              <span>{recorder.state === "recording" ? "⏹️" : "🎙️"}</span>
+              {recorder.state === "requesting"
+                ? "Abrindo microfone..."
+                : recorder.state === "recording"
+                  ? "Parar e Enviar"
+                  : "Gravar Voz"}
+            </button>
+          )}
         </div>
 
         {isAudio && value && (

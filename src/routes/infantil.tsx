@@ -27,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { SiteHeader } from "@/components/home/site-header";
 import { SiteFooter } from "@/components/home/site-footer";
 import { supabase } from "@/integrations/supabase/client";
-import { getPaddleEnvironment } from "@/lib/paddle";
+import { checkClientPlanAccess } from "@/lib/plan-access";
 import { setLastArea } from "@/lib/last-area";
 import { useActiveTemplate } from "@/hooks/use-active-template";
 import { useUserStats } from "@/hooks/use-user-stats";
@@ -50,11 +50,7 @@ export const Route = createFileRoute("/infantil")({
     if (import.meta.env.DEV) return;
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth", reloadDocument: true });
-    const { data: hasAccess } = await supabase.rpc("has_plan_access", {
-      _user_id: data.user.id,
-      _plan: "infantil",
-      _check_env: getPaddleEnvironment(),
-    });
+    const hasAccess = await checkClientPlanAccess(data.user.id, "infantil");
     if (!hasAccess) {
       throw redirect({
         to: "/planos",

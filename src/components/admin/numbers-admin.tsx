@@ -5,7 +5,7 @@ import { getNumbersConfig, updateNumbersConfig } from "@/lib/numbers.functions";
 import { getSiteConfig, updateSiteConfig } from "@/lib/admin-layout.functions";
 import { toast } from "sonner";
 import { Save, Plus, Trash2, Hash, Volume2, Type, Layout, Upload, Loader2 } from "lucide-react";
-import { Field, Input, Btn, Card } from "./ui";
+import { Field, Input, Btn, Card, UploadOrUrl } from "./ui";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyContentUpdated } from "@/lib/notify-content-updated";
 
@@ -146,13 +146,31 @@ export function NumbersAdmin() {
                 </Field>
               </div>
               <div className="flex flex-col gap-3">
-                <NumberAudioUpload
-                  label="Áudio (Upload ou URL)"
+                <UploadOrUrl
+                  label="Áudio (Upload, Gravar Voz ou URL)"
                   value={n.audio || ""}
                   onChange={v => {
                     const copy = [...draft];
                     copy[i] = { ...copy[i], audio: v };
                     setDraft(copy);
+                  }}
+                  onFile={async (file: File) => {
+                    const ext = (file.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "");
+                    const path = `numbers/audio/${crypto.randomUUID()}.${ext}`;
+                    const tid = toast.loading("Enviando áudio...");
+                    try {
+                      const { error } = await supabase.storage.from("songs").upload(path, file, {
+                        contentType: file.type || "audio/mpeg",
+                      });
+                      if (error) throw error;
+                      const { data } = await supabase.storage.from("songs").createSignedUrl(path, 60 * 60 * 24 * 365);
+                      const copy = [...draft];
+                      copy[i] = { ...copy[i], audio: data?.signedUrl || "" };
+                      setDraft(copy);
+                      toast.success("Áudio enviado! Clique em 'Salvar Alterações' abaixo para publicar.", { id: tid });
+                    } catch (err: any) {
+                      toast.error("Erro no upload: " + err.message, { id: tid });
+                    }
                   }}
                   accept="audio/*"
                 />
@@ -179,72 +197,5 @@ export function NumbersAdmin() {
         </Btn>
       </Card>
     </div>
-  );
-}
-
-function NumberAudioUpload({
-  label,
-  value,
-  onChange,
-  accept,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  accept: string;
-}) {
-  const [busy, setBusy] = useState(false);
-  
-  const onFile = async (file: File) => {
-    const prefix = `numbers/audio`;
-    const ext = file.name.split(".").pop() || "mp3";
-    const path = `${prefix}/${crypto.randomUUID()}.${ext}`;
-    
-    setBusy(true);
-    const tid = toast.loading("Enviando áudio...");
-    
-    try {
-      const { error } = await supabase.storage.from("songs").upload(path, file);
-      if (error) throw error;
-      
-      const { data } = await supabase.storage.from("songs").createSignedUrl(path, 60 * 60 * 24 * 365);
-      onChange(data?.signedUrl || "");
-      toast.success("Áudio enviado!", { id: tid });
-    } catch (err: any) {
-      toast.error("Erro no upload: " + err.message, { id: tid });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Field label={label}>
-      <div className="flex flex-col gap-2">
-        <Input 
-          value={value} 
-          onChange={(e) => onChange(e.target.value)} 
-          placeholder="https://..." 
-          className="w-full"
-        />
-        <label className="inline-flex cursor-pointer items-center gap-2 self-start rounded-xl border border-gold/40 bg-card/40 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10 transition active:scale-95">
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-          {busy ? "Enviando arquivo..." : "Escolher Áudio do Computador"}
-          <input
-            type="file"
-            accept={accept}
-            className="hidden"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onFile(f);
-              e.currentTarget.value = "";
-            }}
-          />
-        </label>
-        {value && (
-          <audio controls src={value} preload="metadata" className="h-8 w-full mt-1" />
-        )}
-      </div>
-    </Field>
   );
 }

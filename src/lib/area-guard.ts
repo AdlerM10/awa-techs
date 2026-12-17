@@ -1,11 +1,11 @@
 import { redirect } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { getPaddleEnvironment } from "@/lib/paddle";
+import { checkClientPlanAccess } from "@/lib/plan-access";
 
 /**
  * Route guard for premium areas. Each plan only unlocks its own area:
  * an Infantil subscription never opens /adulto pages and vice versa.
- * Admins pass through (handled inside has_plan_access).
+ * Admins e usuários liberados manualmente (role 'premium') têm acesso.
  */
 export async function requireArea(plan: "adulto" | "infantil") {
   if (import.meta.env.DEV) return;
@@ -14,11 +14,7 @@ export async function requireArea(plan: "adulto" | "infantil") {
   // so the server sent a placeholder for them — a client-side swap to another
   // page would not match that HTML.
   if (!data.user) throw redirect({ to: "/auth", reloadDocument: true });
-  const { data: hasAccess } = await supabase.rpc("has_plan_access", {
-    _user_id: data.user.id,
-    _plan: plan,
-    _check_env: getPaddleEnvironment(),
-  });
+  const hasAccess = await checkClientPlanAccess(data.user.id, plan);
   if (!hasAccess)
     throw redirect({
       to: "/planos",
