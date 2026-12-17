@@ -98,3 +98,4 @@ export const TRILHAS_SEED_WORDS: TrailSeedWord[] = RAW_SEED.map((w) => ({
   language: "Patxôhã",
   audio_url: getTrilhaAudioUrl(w.term_indigenous) ?? null,
 }));
+
