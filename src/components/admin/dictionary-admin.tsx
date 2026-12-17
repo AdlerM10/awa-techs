@@ -27,7 +27,8 @@ import {
   FileText,
 } from "lucide-react";
 import { Field, Input, Textarea, Btn, Card, UploadOrUrl } from "./ui";
-import { extractDictionaryFromPdf } from "@/lib/dictionary-pdf.functions";
+import { extractDictionaryFromPdfText } from "@/lib/dictionary-pdf.functions";
+import { extractTextFromPdfFile } from "@/lib/pdf-text";
 import patxohaDict from "@/data/patxoha-dictionary.json";
 import {
   type DictionaryEntryRow,
@@ -438,12 +439,13 @@ export function DictionaryAdmin() {
   }
 
   // Official PDF Patxôhã + Custom PDF upload/delete
-  const extractPdfFn = useServerFn(extractDictionaryFromPdf);
+  const extractPdfFn = useServerFn(extractDictionaryFromPdfText);
   const [importingPdf, setImportingPdf] = useState(false);
   const [pdfTargetLang, setPdfTargetLang] = useState("Patxôhã");
   const [pdfReplaceMode, setPdfReplaceMode] = useState(true);
   const [pdfProcessing, setPdfProcessing] = useState(false);
   const [pdfDeleting, setPdfDeleting] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{
     fileName: string;
     pdfUrl: string;
@@ -457,14 +459,34 @@ export function DictionaryAdmin() {
     queryFn: () => getConfigFn({ data: "dictionary_pdf_meta" }),
   });
 
+  function buildPreservedAudioMap(language: string) {
+    const map = new Map<string, string>();
+    for (const e of entries) {
+      if (e.language.toLowerCase() === language.toLowerCase() && e.audio_url) {
+        map.set(e.term_indigenous.trim().toLowerCase(), e.audio_url);
+      }
+    }
+    return map;
+  }
+
   async function handlePdfFileUpload(file: File) {
     if (!pdfTargetLang.trim()) {
       return toast.error("Informe a língua / dicionário de destino.");
     }
     setPdfProcessing(true);
+    setPdfError(null);
     setPdfPreview(null);
-    const tid = toast.loading(`Enviando "${file.name}" e extraindo verbetes do PDF...`);
+    const tid = toast.loading(`Lendo texto de "${file.name}"...`);
     try {
+      const { text, numPages } = await extractTextFromPdfFile(file);
+      if (!text || text.trim().length < 15) {
+        throw new Error(
+          `O PDF "${file.name}" (${numPages} página(s)) não possui texto selecionável (pode ser apenas imagem escaneada). Converta para CSV/JSON ou use um PDF com texto.`,
+        );
+      }
+
+      toast.loading(`Enviando PDF e extraindo verbetes (${numPages} págs.)...`, { id: tid });
+
       const path = `dictionary/pdfs/${crypto.randomUUID()}.pdf`;
       const { error: upErr } = await supabase.storage.from("songs").upload(path, file, {
         contentType: "application/pdf",
@@ -477,7 +499,7 @@ export function DictionaryAdmin() {
       if (signErr || !signed?.signedUrl) throw signErr ?? new Error("Falha ao gerar link do PDF.");
 
       const res = await extractPdfFn({
-        data: { pdfUrl: signed.signedUrl, targetLanguage: pdfTargetLang.trim() },
+        data: { text, targetLanguage: pdfTargetLang.trim() },
       });
 
       setPdfPreview({
@@ -487,11 +509,13 @@ export function DictionaryAdmin() {
         duplicatesRemoved: res.duplicatesRemoved,
         errorsCount: res.errorsCount,
       });
-      toast.success(`${res.entries.length} verbetes extraídos de "${file.name}"! Confira a prévia e confirme.`, {
+      toast.success(`${res.entries.length} verbetes extraídos de "${file.name}"! Confira a prévia e clique em Salvar.`, {
         id: tid,
       });
     } catch (err: any) {
-      toast.error(err?.message || "Erro ao processar o PDF.", { id: tid });
+      const msg = err?.message || "Erro ao processar o PDF.";
+      setPdfError(msg);
+      toast.error(msg, { id: tid });
     } finally {
       setPdfProcessing(false);
     }
@@ -501,17 +525,43 @@ export function DictionaryAdmin() {
     if (!pdfPreview || pdfPreview.entries.length === 0) return;
     const lang = pdfTargetLang.trim();
     setImportingPdf(true);
+    setPdfError(null);
     const tid = toast.loading(`Salvando ${pdfPreview.entries.length} palavras em "${lang}"...`);
     try {
+      const audioMap = buildPreservedAudioMap(lang);
+
       if (pdfReplaceMode) {
-        const { error: delErr } = await supabase.from("dictionary").delete().eq("language", lang);
+        // Apaga apenas entradas sem áudio gravado; as que têm áudio serão preservadas/mescladas
+        const { error: delErr } = await supabase
+          .from("dictionary")
+          .delete()
+          .eq("language", lang)
+          .is("audio_url", null);
         if (delErr) throw delErr;
       }
 
+      // Evita duplicar palavras que ainda ficaram por terem audio_url
+      const { data: remainingWithAudio } = await supabase
+        .from("dictionary")
+        .select("term_indigenous,term_pt")
+        .eq("language", lang);
+      const existingKeys = new Set(
+        (remainingWithAudio ?? []).map((r: any) =>
+          makeEntryDedupKey(r.term_indigenous, r.term_pt, lang),
+        ),
+      );
+
+      const rowsToInsert = pdfPreview.entries
+        .filter((e) => !existingKeys.has(makeEntryDedupKey(e.term_indigenous, e.term_pt, lang)))
+        .map((e) => ({
+          ...e,
+          audio_url: e.audio_url || audioMap.get(String(e.term_indigenous).trim().toLowerCase()) || null,
+        }));
+
       const batchSize = 300;
       let done = 0;
-      for (let i = 0; i < pdfPreview.entries.length; i += batchSize) {
-        const batch = pdfPreview.entries.slice(i, i + batchSize);
+      for (let i = 0; i < rowsToInsert.length; i += batchSize) {
+        const batch = rowsToInsert.slice(i, i + batchSize);
         const { error } = await supabase.from("dictionary").insert(batch);
         if (error) throw error;
         done += batch.length;
@@ -521,7 +571,7 @@ export function DictionaryAdmin() {
         file_name: pdfPreview.fileName,
         pdf_url: pdfPreview.pdfUrl,
         language: lang,
-        word_count: done,
+        word_count: done + existingKeys.size,
         replaced_official_2015: lang.toLowerCase() === "patxôhã" ? true : Boolean((pdfMeta as any)?.replaced_official_2015),
         updated_at: new Date().toISOString(),
       };
@@ -548,9 +598,11 @@ export function DictionaryAdmin() {
       qc.invalidateQueries({ queryKey: ["dictionary"] });
       qc.invalidateQueries({ queryKey: ["site_config", "dictionary_pdf_meta"] });
       setPdfPreview(null);
-      toast.success(`Novo PDF aplicado com sucesso (${done} palavras)!`, { id: tid });
+      toast.success(`Novo PDF aplicado com sucesso (${done + existingKeys.size} palavras; áudios preservados)!`, { id: tid });
     } catch (err: any) {
-      toast.error("Erro ao salvar palavras do PDF: " + (err?.message || "falha"), { id: tid });
+      const msg = "Erro ao salvar palavras do PDF: " + (err?.message || "falha");
+      setPdfError(msg);
+      toast.error(msg, { id: tid });
     } finally {
       setImportingPdf(false);
     }
@@ -559,16 +611,24 @@ export function DictionaryAdmin() {
   async function deleteCurrentPdfDictionary() {
     const lang = pdfTargetLang.trim() || "Patxôhã";
     const count = countsByLanguage.get(lang) ?? 0;
+    const audioCount = entries.filter((e) => e.language.toLowerCase() === lang.toLowerCase() && e.audio_url).length;
     if (
       !confirm(
-        `Apagar todas as ${count} palavras de "${lang}" e remover o PDF atual do dicionário? Você poderá enviar um novo PDF logo em seguida.`,
+        audioCount > 0
+          ? `Apagar as palavras de "${lang}" sem áudio gravado? (${audioCount} palavra(s) com áudio gravado serão PRESERVADAS!)`
+          : `Apagar todas as ${count} palavras de "${lang}" e remover o PDF atual do dicionário?`,
       )
     ) {
       return;
     }
     setPdfDeleting(true);
+    setPdfError(null);
     try {
-      const { error } = await supabase.from("dictionary").delete().eq("language", lang);
+      const { error } = await supabase
+        .from("dictionary")
+        .delete()
+        .eq("language", lang)
+        .is("audio_url", null);
       if (error) throw error;
       if (lang.toLowerCase() === "patxôhã") {
         await updateConfigFn({
@@ -578,7 +638,7 @@ export function DictionaryAdmin() {
               file_name: null,
               pdf_url: null,
               language: "Patxôhã",
-              word_count: 0,
+              word_count: audioCount,
               replaced_official_2015: true,
               updated_at: new Date().toISOString(),
             },
@@ -589,7 +649,11 @@ export function DictionaryAdmin() {
       qc.invalidateQueries({ queryKey: ["dictionary"] });
       qc.invalidateQueries({ queryKey: ["site_config", "dictionary_pdf_meta"] });
       setPdfPreview(null);
-      toast.success(`Dicionário "${lang}" apagado! Agora envie o novo PDF.`);
+      toast.success(
+        audioCount > 0
+          ? `Dicionário limpo e ${audioCount} áudio(s) gravado(s) preservado(s)! Agora envie o novo PDF.`
+          : `Dicionário "${lang}" apagado! Agora envie o novo PDF.`,
+      );
     } catch (err: any) {
       toast.error("Erro ao apagar dicionário: " + err?.message);
     } finally {
@@ -606,16 +670,36 @@ export function DictionaryAdmin() {
       return;
     setImportingPdf(true);
     try {
-      const { error: deleteError } = await supabase.from("dictionary").delete().eq("language", "Patxôhã");
+      const audioMap = buildPreservedAudioMap("Patxôhã");
+      const { error: deleteError } = await supabase
+        .from("dictionary")
+        .delete()
+        .eq("language", "Patxôhã")
+        .is("audio_url", null);
       if (deleteError) throw deleteError;
 
-      const seen = new Set<string>();
-      const toInsert = (patxohaDict as any[]).filter((e) => {
-        const key = `${String(e.term_indigenous || "").trim().toLowerCase()}|${String(e.term_pt || "").trim().toLowerCase()}|Patxôhã`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return e.term_indigenous && e.term_pt;
-      });
+      const { data: remainingWithAudio } = await supabase
+        .from("dictionary")
+        .select("term_indigenous,term_pt")
+        .eq("language", "Patxôhã");
+      const existingKeys = new Set(
+        (remainingWithAudio ?? []).map((r: any) =>
+          makeEntryDedupKey(r.term_indigenous, r.term_pt, "Patxôhã"),
+        ),
+      );
+
+      const seen = new Set<string>(existingKeys);
+      const toInsert = (patxohaDict as any[])
+        .filter((e) => {
+          const key = makeEntryDedupKey(String(e.term_indigenous || ""), String(e.term_pt || ""), "Patxôhã");
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return e.term_indigenous && e.term_pt;
+        })
+        .map((e) => ({
+          ...e,
+          audio_url: e.audio_url || audioMap.get(String(e.term_indigenous).trim().toLowerCase()) || null,
+        }));
       const batchSize = 500;
       let done = 0;
       for (let i = 0; i < toInsert.length; i += batchSize) {
@@ -1348,6 +1432,15 @@ export function DictionaryAdmin() {
                 </a>
               )}
             </div>
+
+            {pdfError && (
+              <div className="mt-4 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div>
+                  <strong>Não foi possível processar o PDF:</strong> {pdfError}
+                </div>
+              </div>
+            )}
 
             {pdfPreview && (
               <div className="mt-4 space-y-3 rounded-2xl border border-gold/30 bg-[oklch(0.14_0.04_145/0.85)] p-4">

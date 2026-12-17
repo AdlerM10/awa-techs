@@ -330,6 +330,7 @@ function LandingChoice() {
               entrar={entrarLabel}
               priority
               videoSrc={adultVideoUrl}
+              fallbackVideoSrc={infantilMenuVideo.url}
               videoLabel={vdict.adulto}
             />
           )}

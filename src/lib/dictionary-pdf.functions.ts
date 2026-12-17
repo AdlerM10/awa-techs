@@ -30,12 +30,28 @@ function extractJsonArrayFromText(raw: string): unknown[] | null {
   return null;
 }
 
-export const extractDictionaryFromPdf = createServerFn({ method: "POST" })
+function splitTextIntoChunks(text: string, maxChars = 12000): string[] {
+  const lines = text.split(/\r?\n/);
+  const chunks: string[] = [];
+  let current = "";
+  for (const line of lines) {
+    if (current.length + line.length + 1 > maxChars && current.trim()) {
+      chunks.push(current);
+      current = line;
+    } else {
+      current += (current ? "\n" : "") + line;
+    }
+  }
+  if (current.trim()) chunks.push(current);
+  return chunks;
+}
+
+export const extractDictionaryFromPdfText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((d: unknown) =>
     z
       .object({
-        pdfUrl: z.string().url(),
+        text: z.string().min(10),
         targetLanguage: z.string().min(1),
       })
       .parse(d),
@@ -48,20 +64,11 @@ export const extractDictionaryFromPdf = createServerFn({ method: "POST" })
       throw new Error("LOVABLE_API_KEY não configurada no servidor.");
     }
 
-    const pdfRes = await fetch(data.pdfUrl);
-    if (!pdfRes.ok) {
-      throw new Error(`Não foi possível ler o PDF enviado (HTTP ${pdfRes.status}).`);
-    }
-    const buf = Buffer.from(await pdfRes.arrayBuffer());
-    if (buf.byteLength === 0) {
-      throw new Error("O arquivo PDF está vazio.");
-    }
-    if (buf.byteLength > 20 * 1024 * 1024) {
-      throw new Error("PDF muito grande (máximo 20 MB). Para arquivos maiores, use Importar Novo (CSV/JSON).");
-    }
+    const chunks = splitTextIntoChunks(data.text, 12000).slice(0, 12);
+    const allRawItems: unknown[] = [];
 
-    const base64 = buf.toString("base64");
-    const prompt = `Extraia TODOS os verbetes (palavras e traduções) deste dicionário em PDF para o idioma "${data.targetLanguage}".
+    for (const chunk of chunks) {
+      const prompt = `Extraia TODOS os verbetes (palavras e traduções) do texto de dicionário abaixo para o idioma "${data.targetLanguage}".
 Responda EXCLUSIVAMENTE com um array JSON válido neste formato:
 [
   {
@@ -74,51 +81,47 @@ Responda EXCLUSIVAMENTE com um array JSON válido neste formato:
 ]
 Regras:
 - Preserve exatamente a grafia original das palavras indígenas e traduções.
-- Não invente palavras que não estejam no PDF.
-- Ignore cabeçalhos, rodapés e números de página.`;
+- Não invente palavras que não estejam no texto.
+- Ignore cabeçalhos, rodapés, prefácios e números de página.
 
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        temperature: 0.1,
-        messages: [
-          {
-            role: "user",
-            content: [
-              { type: "text", text: prompt },
-              {
-                type: "image_url",
-                image_url: { url: `data:application/pdf;base64,${base64}` },
-              },
-            ],
-          },
-        ],
-      }),
-    });
+TEXTO DO DICIONÁRIO:
+${chunk}`;
 
-    if (!aiRes.ok) {
-      const errText = await aiRes.text().catch(() => "");
-      throw new Error(`Falha ao processar o PDF com IA (${aiRes.status}): ${errText.slice(0, 180)}`);
+      const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash",
+          temperature: 0.1,
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+
+      if (!aiRes.ok) {
+        const errText = await aiRes.text().catch(() => "");
+        throw new Error(`Falha ao processar texto do PDF com IA (${aiRes.status}): ${errText.slice(0, 180)}`);
+      }
+
+      const content = await readChatContent(aiRes);
+      const arr = extractJsonArrayFromText(content);
+      if (arr && arr.length > 0) {
+        allRawItems.push(...arr);
+      }
     }
 
-    const content = await readChatContent(aiRes);
-    const arr = extractJsonArrayFromText(content);
-    if (!arr || arr.length === 0) {
+    if (allRawItems.length === 0) {
       throw new Error(
-        "Não foi possível extrair verbetes deste PDF automaticamente. Você também pode converter para CSV/JSON e usar a aba 'Importar Novo (Lote)'.",
+        "Não foi possível identificar verbetes neste PDF. Verifique se o PDF tem texto selecionável (não é apenas imagem escaneada) ou use 'Importar Novo (Lote)' com CSV/JSON.",
       );
     }
 
-    const parsed = parseDictionaryImport(JSON.stringify(arr), data.targetLanguage);
+    const parsed = parseDictionaryImport(JSON.stringify(allRawItems), data.targetLanguage);
     return {
       entries: parsed.valid as DictionaryImportRow[],
       duplicatesRemoved: parsed.duplicatesInFile,
       errorsCount: parsed.errors.length,
     };
   });
-
