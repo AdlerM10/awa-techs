@@ -21,6 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { playFast, primeAudio, attachEndHandler } from "@/lib/audio-play";
 import { speak, stopSpeak } from "@/lib/speak";
 import { getTrilhaAudioUrl } from "@/lib/trilhas-audio-catalog";
+import { TRILHAS_SEED_WORDS } from "@/data/trilhas-seed";
 import {
   TRAILS,
   type TrailSlug,
@@ -352,7 +353,23 @@ function TrilhaPage() {
         .in("category", trail.categories)
         .order("term_pt");
       if (error) throw error;
-      return (data ?? []).map((w) => ({
+      const rows = data ?? [];
+      if (rows.length === 0) {
+        return TRILHAS_SEED_WORDS.filter((w) => trail.categories.includes(w.category)).map((w, idx) => ({
+          id: `seed-${idx}-${w.term_indigenous}`,
+          term_indigenous: w.term_indigenous,
+          term_pt: w.term_pt,
+          pronunciation: w.pronunciation,
+          example: w.example,
+          audio_url: w.audio_url || getTrilhaAudioUrl(w),
+          category: w.category,
+          term_pt_en: null,
+          term_pt_es: null,
+          example_en: null,
+          example_es: null,
+        })) as Word[];
+      }
+      return rows.map((w) => ({
         ...w,
         audio_url: w.audio_url || getTrilhaAudioUrl(w),
       })) as Word[];

@@ -29,6 +29,7 @@ import {
 import { Field, Input, Textarea, Btn, Card, UploadOrUrl } from "./ui";
 import { extractDictionaryFromPdfText } from "@/lib/dictionary-pdf.functions";
 import { extractTextFromPdfFile } from "@/lib/pdf-text";
+import { TRILHAS_SEED_WORDS } from "@/data/trilhas-seed";
 import patxohaDict from "@/data/patxoha-dictionary.json";
 import {
   type DictionaryEntryRow,
@@ -661,6 +662,42 @@ export function DictionaryAdmin() {
     }
   }
 
+  async function restoreTrailSeedWords() {
+    setImportingPdf(true);
+    try {
+      const { data: existing } = await supabase
+        .from("dictionary")
+        .select("term_indigenous,term_pt,category")
+        .eq("language", "Patxôhã");
+      const existingKeys = new Set(
+        (existing ?? []).map((r: any) =>
+          `${String(r.term_indigenous || "").trim().toLowerCase()}|${String(r.category || "").trim().toLowerCase()}`,
+        ),
+      );
+      const toInsert = TRILHAS_SEED_WORDS.filter(
+        (w) => !existingKeys.has(`${w.term_indigenous.trim().toLowerCase()}|${w.category.trim().toLowerCase()}`),
+      );
+      if (toInsert.length > 0) {
+        const { error } = await supabase.from("dictionary").insert(toInsert);
+        if (error) throw error;
+      }
+      toast.success(
+        toInsert.length > 0
+          ? `${toInsert.length} palavras e áudios das trilhas restaurados!`
+          : "Todas as palavras das trilhas já estão no banco!",
+      );
+      qc.invalidateQueries({ queryKey: ["dict_admin"] });
+      qc.invalidateQueries({ queryKey: ["dictionary"] });
+      qc.invalidateQueries({ queryKey: ["trail_words"] });
+      qc.invalidateQueries({ queryKey: ["trilha-words"] });
+      qc.invalidateQueries({ queryKey: ["saudacoes"] });
+    } catch (e: any) {
+      toast.error("Erro ao restaurar trilhas: " + e.message);
+    } finally {
+      setImportingPdf(false);
+    }
+  }
+
   async function importPdfDictionary() {
     if (
       !confirm(
@@ -689,7 +726,8 @@ export function DictionaryAdmin() {
       );
 
       const seen = new Set<string>(existingKeys);
-      const toInsert = (patxohaDict as any[])
+      const combinedSource = [...TRILHAS_SEED_WORDS, ...(patxohaDict as any[])];
+      const toInsert = combinedSource
         .filter((e) => {
           const key = makeEntryDedupKey(String(e.term_indigenous || ""), String(e.term_pt || ""), "Patxôhã");
           if (seen.has(key)) return false;
@@ -1504,10 +1542,16 @@ export function DictionaryAdmin() {
                   {patxohaDict.length} palavras do arquivo original de 2015 (use apenas se precisar restaurar o backup).
                 </p>
               </div>
-              <Btn variant="outline" onClick={importPdfDictionary} disabled={importingPdf}>
-                {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                {importingPdf ? "Restaurando..." : "Restaurar PDF 2015"}
-              </Btn>
+              <div className="flex flex-wrap gap-2">
+                <Btn variant="outline" onClick={restoreTrailSeedWords} disabled={importingPdf}>
+                  {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  Restaurar Trilhas & Áudios ({TRILHAS_SEED_WORDS.length})
+                </Btn>
+                <Btn variant="outline" onClick={importPdfDictionary} disabled={importingPdf}>
+                  {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  {importingPdf ? "Restaurando..." : "Restaurar Tudo (PDF 2015)"}
+                </Btn>
+              </div>
             </div>
           </Card>
         </div>
