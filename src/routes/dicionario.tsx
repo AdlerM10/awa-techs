@@ -401,10 +401,90 @@ function DictionaryPage() {
     return Array.from(set);
   }, [customVerbetes]);
 
+  const { data: rawPdfMeta } = useQuery({
+    queryKey: ["site_config", "dictionary_pdf_meta"],
+    queryFn: () => getConfigFn({ data: "dictionary_pdf_meta" }),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const pdfMeta = (rawPdfMeta && typeof rawPdfMeta === "object" ? rawPdfMeta : null) as {
+    file_name?: string | null;
+    pdf_url?: string | null;
+    replaced_official_2015?: boolean;
+  } | null;
+  const useDbPatxoha = Boolean(pdfMeta?.replaced_official_2015);
+
+  const { data: dbPatxohaEntries = [] } = useQuery({
+    queryKey: ["dictionary", "public", "Patxôhã"],
+    enabled: useDbPatxoha,
+    queryFn: async () => {
+      const pageSize = 1000;
+      let from = 0;
+      const all: DictionaryEntryRow[] = [];
+      while (true) {
+        const { data, error } = await supabase
+          .from("dictionary")
+          .select("*")
+          .eq("language", "Patxôhã")
+          .order("term_indigenous", { ascending: true })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        const rows = (data ?? []) as DictionaryEntryRow[];
+        all.push(...rows);
+        if (rows.length < pageSize) break;
+        from += pageSize;
+      }
+      return all;
+    },
+  });
+
+  const dbPatxohaPtPat = useMemo<Verbete[]>(() => {
+    if (!useDbPatxoha) return [];
+    return dbPatxohaEntries.map((r) => {
+      const v = toVerbete(
+        r.id,
+        r.term_pt,
+        r.term_indigenous,
+        r.term_indigenous,
+        1,
+        r.category || "Geral",
+        r.example ?? undefined,
+      );
+      v.audioUrl = r.audio_url;
+      v.pronunciation = r.pronunciation;
+      return v;
+    });
+  }, [useDbPatxoha, dbPatxohaEntries]);
+
+  const dbPatxohaPatPt = useMemo<Verbete[]>(() => {
+    if (!useDbPatxoha) return [];
+    return dbPatxohaEntries.map((r) => {
+      const v = toVerbete(
+        r.id,
+        r.term_indigenous,
+        r.term_pt,
+        r.term_indigenous,
+        1,
+        r.category || "Geral",
+        r.example ?? undefined,
+      );
+      v.audioUrl = r.audio_url;
+      v.pronunciation = r.pronunciation;
+      return v;
+    });
+  }, [useDbPatxoha, dbPatxohaEntries]);
+
+  const dbPatxohaPtPatLetters = useMemo(() => letterCounts(dbPatxohaPtPat), [dbPatxohaPtPat]);
+  const dbPatxohaPatPtLetters = useMemo(() => letterCounts(dbPatxohaPatPt), [dbPatxohaPatPt]);
+
   const isCustomMode = !!activeCustomDict;
   const isWordList = isCustomMode || section === "pt-pat" || section === "pat-pt";
-  const source = isCustomMode ? customVerbetes : section === "pt-pat" ? PT_PAT : PAT_PT;
-  const letters = isCustomMode ? customLetters : section === "pt-pat" ? PT_PAT_LETTERS : PAT_PT_LETTERS;
+  const effectivePtPat = useDbPatxoha ? dbPatxohaPtPat : PT_PAT;
+  const effectivePatPt = useDbPatxoha ? dbPatxohaPatPt : PAT_PT;
+  const effectivePtPatLetters = useDbPatxoha ? dbPatxohaPtPatLetters : PT_PAT_LETTERS;
+  const effectivePatPtLetters = useDbPatxoha ? dbPatxohaPatPtLetters : PAT_PT_LETTERS;
+  const source = isCustomMode ? customVerbetes : section === "pt-pat" ? effectivePtPat : effectivePatPt;
+  const letters = isCustomMode ? customLetters : section === "pt-pat" ? effectivePtPatLetters : effectivePatPtLetters;
   const activeCategories = isCustomMode ? customCategories : [...CATEGORIES];
 
   useEffect(() => {
@@ -739,7 +819,12 @@ function DictionaryPage() {
                   ? `${numerosGroups.reduce((n, g) => n + g.items.length, 0)} palavras`
                   : `${gramaticaLines.length} linhas`}
               <span className="ml-2 opacity-60">
-                · {activeCustomDict ? activeCustomDict.source || activeCustomDict.language : SOURCE_LABEL}
+                ·{" "}
+                {activeCustomDict
+                  ? activeCustomDict.source || activeCustomDict.language
+                  : useDbPatxoha && pdfMeta?.file_name
+                    ? `Fonte: ${pdfMeta.file_name}`
+                    : SOURCE_LABEL}
               </span>
             </div>
             {isWordList && (

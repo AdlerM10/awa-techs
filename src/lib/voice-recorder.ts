@@ -87,8 +87,8 @@ export function useVoiceRecorder() {
     }
     const blob = await new Promise<Blob | null>((resolve) => {
       const finish = () => {
-        const type = rec.mimeType || "audio/webm";
-        resolve(chunksRef.current.length ? new Blob(chunksRef.current, { type }) : null);
+        const cleanType = (rec.mimeType || "audio/webm").split(";")[0].trim() || "audio/webm";
+        resolve(chunksRef.current.length ? new Blob(chunksRef.current, { type: cleanType }) : null);
       };
       rec.onstop = finish;
       try {
@@ -100,7 +100,7 @@ export function useVoiceRecorder() {
     });
     cleanup();
     setState("idle");
-    if (!blob || blob.size < 1200) return null;
+    if (!blob || blob.size < 200) return null;
     const ext = blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
     return new File([blob], `fala.${ext}`, { type: blob.type });
   }, [cleanup]);

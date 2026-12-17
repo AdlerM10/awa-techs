@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, Sparkles, LogIn, UserRound } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -262,7 +262,7 @@ function LandingChoice() {
   const childLogoUrl = branding?.infantil_logo_url || infantilLogo.url;
   const adultVideoUrl = branding?.adulto_video_url || videoSrc.adulto;
   const childVideoUrl =
-    videoSrc.infantil || branding?.infantil_menu_video_url || infantilMenuVideo.url;
+    branding?.infantil_menu_video_url || videoSrc.infantil || infantilMenuVideo.url;
 
   const pending = !!user && subLoading;
   const hasAny = hasInfantil || hasAdulto;
@@ -343,6 +343,7 @@ function LandingChoice() {
               entrar={entrarLabel}
               priority={!showAdulto}
               videoSrc={childVideoUrl}
+              fallbackVideoSrc={infantilMenuVideo.url}
               videoLabel={vdict.infantil}
             />
           )}
@@ -365,6 +366,7 @@ function ExperienceCard({
   entrar,
   priority = false,
   videoSrc,
+  fallbackVideoSrc,
   videoLabel,
 }: {
   to: "/adulto" | "/infantil";
@@ -375,8 +377,16 @@ function ExperienceCard({
   entrar: string;
   priority?: boolean;
   videoSrc?: string;
+  fallbackVideoSrc?: string;
   videoLabel?: string;
 }) {
+  const [activeVideoSrc, setActiveVideoSrc] = useState(videoSrc);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  useEffect(() => {
+    setActiveVideoSrc(videoSrc);
+    setVideoFailed(false);
+  }, [videoSrc]);
   return (
     <div className="group relative overflow-hidden rounded-3xl border border-gold/25 bg-forest-deep/40 shadow-[var(--shadow-card)] backdrop-blur-sm transition duration-300 hover:border-gold/60 hover:shadow-[var(--shadow-gold)]">
       <Link to={to} replace className="block">
@@ -413,17 +423,24 @@ function ExperienceCard({
         </div>
       </Link>
 
-      {videoSrc && (
+      {activeVideoSrc && !videoFailed && (
         <div className="px-5 pt-4 pb-5 md:px-6 md:pb-6">
           <div className="overflow-hidden rounded-2xl border border-gold/20 bg-black/50">
             <video
-              key={videoSrc}
+              key={activeVideoSrc}
               className="aspect-video w-full"
-              src={videoSrc}
+              src={activeVideoSrc}
               poster={image}
               controls
               playsInline
-              preload="none"
+              preload="metadata"
+              onError={() => {
+                if (fallbackVideoSrc && activeVideoSrc !== fallbackVideoSrc) {
+                  setActiveVideoSrc(fallbackVideoSrc);
+                } else {
+                  setVideoFailed(true);
+                }
+              }}
             />
           </div>
           {videoLabel && (

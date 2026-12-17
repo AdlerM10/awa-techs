@@ -47,10 +47,18 @@ type TrailWord = {
 async function uploadTrailAudioFile(file: File): Promise<string> {
   const ext = (file.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "");
   const path = `trilhas/audio/${crypto.randomUUID()}.${ext}`;
-  const { error: upErr } = await supabase.storage.from("songs").upload(path, file, {
-    contentType: file.type || "audio/mpeg",
+  const cleanType = (file.type || "audio/mpeg").split(";")[0].trim() || "audio/mpeg";
+  let { error: upErr } = await supabase.storage.from("songs").upload(path, file, {
+    contentType: cleanType,
     upsert: false,
   });
+  if (upErr && /mime/i.test(upErr.message || "")) {
+    const retry = await supabase.storage.from("songs").upload(path, file, {
+      contentType: "audio/mpeg",
+      upsert: true,
+    });
+    upErr = retry.error;
+  }
   if (upErr) throw upErr;
   const { data, error: signErr } = await supabase.storage.from("songs").createSignedUrl(path, FIVE_YEARS);
   if (signErr || !data?.signedUrl) throw signErr ?? new Error("Falha ao gerar link do áudio");
@@ -679,6 +687,9 @@ function TrailWordRow({
       toast.success("Áudio enviado e salvo no banco de dados!", { id: tid });
       qc.invalidateQueries({ queryKey: ["trail_words", trailCategory] });
       qc.invalidateQueries({ queryKey: ["trilha-words"] });
+      qc.invalidateQueries({ queryKey: ["saudacoes"] });
+      qc.invalidateQueries({ queryKey: ["dict_admin"] });
+      qc.invalidateQueries({ queryKey: ["dictionary"] });
     } catch (err: any) {
       toast.error("Erro no envio do áudio: " + err.message, { id: tid });
     }

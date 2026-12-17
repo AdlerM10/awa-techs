@@ -24,8 +24,10 @@ import {
   ChevronDown,
   ChevronUp,
   FolderPlus,
+  FileText,
 } from "lucide-react";
 import { Field, Input, Textarea, Btn, Card, UploadOrUrl } from "./ui";
+import { extractDictionaryFromPdf } from "@/lib/dictionary-pdf.functions";
 import patxohaDict from "@/data/patxoha-dictionary.json";
 import {
   type DictionaryEntryRow,
@@ -435,8 +437,165 @@ export function DictionaryAdmin() {
     }
   }
 
-  // Official PDF Patxôhã import
+  // Official PDF Patxôhã + Custom PDF upload/delete
+  const extractPdfFn = useServerFn(extractDictionaryFromPdf);
   const [importingPdf, setImportingPdf] = useState(false);
+  const [pdfTargetLang, setPdfTargetLang] = useState("Patxôhã");
+  const [pdfReplaceMode, setPdfReplaceMode] = useState(true);
+  const [pdfProcessing, setPdfProcessing] = useState(false);
+  const [pdfDeleting, setPdfDeleting] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState<{
+    fileName: string;
+    pdfUrl: string;
+    entries: any[];
+    duplicatesRemoved: number;
+    errorsCount: number;
+  } | null>(null);
+
+  const { data: pdfMeta } = useQuery({
+    queryKey: ["site_config", "dictionary_pdf_meta"],
+    queryFn: () => getConfigFn({ data: "dictionary_pdf_meta" }),
+  });
+
+  async function handlePdfFileUpload(file: File) {
+    if (!pdfTargetLang.trim()) {
+      return toast.error("Informe a língua / dicionário de destino.");
+    }
+    setPdfProcessing(true);
+    setPdfPreview(null);
+    const tid = toast.loading(`Enviando "${file.name}" e extraindo verbetes do PDF...`);
+    try {
+      const path = `dictionary/pdfs/${crypto.randomUUID()}.pdf`;
+      const { error: upErr } = await supabase.storage.from("songs").upload(path, file, {
+        contentType: "application/pdf",
+        upsert: false,
+      });
+      if (upErr) throw upErr;
+      const { data: signed, error: signErr } = await supabase.storage
+        .from("songs")
+        .createSignedUrl(path, 60 * 60 * 24 * 365 * 5);
+      if (signErr || !signed?.signedUrl) throw signErr ?? new Error("Falha ao gerar link do PDF.");
+
+      const res = await extractPdfFn({
+        data: { pdfUrl: signed.signedUrl, targetLanguage: pdfTargetLang.trim() },
+      });
+
+      setPdfPreview({
+        fileName: file.name,
+        pdfUrl: signed.signedUrl,
+        entries: res.entries,
+        duplicatesRemoved: res.duplicatesRemoved,
+        errorsCount: res.errorsCount,
+      });
+      toast.success(`${res.entries.length} verbetes extraídos de "${file.name}"! Confira a prévia e confirme.`, {
+        id: tid,
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao processar o PDF.", { id: tid });
+    } finally {
+      setPdfProcessing(false);
+    }
+  }
+
+  async function confirmSavePdfPreview() {
+    if (!pdfPreview || pdfPreview.entries.length === 0) return;
+    const lang = pdfTargetLang.trim();
+    setImportingPdf(true);
+    const tid = toast.loading(`Salvando ${pdfPreview.entries.length} palavras em "${lang}"...`);
+    try {
+      if (pdfReplaceMode) {
+        const { error: delErr } = await supabase.from("dictionary").delete().eq("language", lang);
+        if (delErr) throw delErr;
+      }
+
+      const batchSize = 300;
+      let done = 0;
+      for (let i = 0; i < pdfPreview.entries.length; i += batchSize) {
+        const batch = pdfPreview.entries.slice(i, i + batchSize);
+        const { error } = await supabase.from("dictionary").insert(batch);
+        if (error) throw error;
+        done += batch.length;
+      }
+
+      const nextPdfMeta = {
+        file_name: pdfPreview.fileName,
+        pdf_url: pdfPreview.pdfUrl,
+        language: lang,
+        word_count: done,
+        replaced_official_2015: lang.toLowerCase() === "patxôhã" ? true : Boolean((pdfMeta as any)?.replaced_official_2015),
+        updated_at: new Date().toISOString(),
+      };
+      await updateConfigFn({ data: { key: "dictionary_pdf_meta", value: nextPdfMeta } });
+
+      // Garante que exista nos metadados se for língua nova
+      const hasMeta = dictionariesMeta.some((d) => d.language.toLowerCase() === lang.toLowerCase());
+      if (!hasMeta && lang.toLowerCase() !== "patxôhã") {
+        await saveMetaList([
+          ...dictionariesMeta,
+          {
+            id: slugifyDictionaryId(lang) || "custom-pdf",
+            name: `Dicionário ${lang}`,
+            language: lang,
+            description: `Importado do PDF ${pdfPreview.fileName}`,
+            source: pdfPreview.fileName,
+            is_published: true,
+            created_at: new Date().toISOString(),
+          },
+        ]);
+      }
+
+      qc.invalidateQueries({ queryKey: ["dict_admin"] });
+      qc.invalidateQueries({ queryKey: ["dictionary"] });
+      qc.invalidateQueries({ queryKey: ["site_config", "dictionary_pdf_meta"] });
+      setPdfPreview(null);
+      toast.success(`Novo PDF aplicado com sucesso (${done} palavras)!`, { id: tid });
+    } catch (err: any) {
+      toast.error("Erro ao salvar palavras do PDF: " + (err?.message || "falha"), { id: tid });
+    } finally {
+      setImportingPdf(false);
+    }
+  }
+
+  async function deleteCurrentPdfDictionary() {
+    const lang = pdfTargetLang.trim() || "Patxôhã";
+    const count = countsByLanguage.get(lang) ?? 0;
+    if (
+      !confirm(
+        `Apagar todas as ${count} palavras de "${lang}" e remover o PDF atual do dicionário? Você poderá enviar um novo PDF logo em seguida.`,
+      )
+    ) {
+      return;
+    }
+    setPdfDeleting(true);
+    try {
+      const { error } = await supabase.from("dictionary").delete().eq("language", lang);
+      if (error) throw error;
+      if (lang.toLowerCase() === "patxôhã") {
+        await updateConfigFn({
+          data: {
+            key: "dictionary_pdf_meta",
+            value: {
+              file_name: null,
+              pdf_url: null,
+              language: "Patxôhã",
+              word_count: 0,
+              replaced_official_2015: true,
+              updated_at: new Date().toISOString(),
+            },
+          },
+        });
+      }
+      qc.invalidateQueries({ queryKey: ["dict_admin"] });
+      qc.invalidateQueries({ queryKey: ["dictionary"] });
+      qc.invalidateQueries({ queryKey: ["site_config", "dictionary_pdf_meta"] });
+      setPdfPreview(null);
+      toast.success(`Dicionário "${lang}" apagado! Agora envie o novo PDF.`);
+    } catch (err: any) {
+      toast.error("Erro ao apagar dicionário: " + err?.message);
+    } finally {
+      setPdfDeleting(false);
+    }
+  }
 
   async function importPdfDictionary() {
     if (
@@ -466,9 +625,23 @@ export function DictionaryAdmin() {
         done += batch.length;
         toast.message(`Reatualizando... ${done}/${toInsert.length}`);
       }
-      toast.success(`${done} palavras reatualizadas do PDF`);
+      toast.success(`${done} palavras reatualizadas do PDF 2015`);
+      await updateConfigFn({
+        data: {
+          key: "dictionary_pdf_meta",
+          value: {
+            file_name: "Patxôhã 2015 (Backup)",
+            pdf_url: null,
+            language: "Patxôhã",
+            word_count: done,
+            replaced_official_2015: false,
+            updated_at: new Date().toISOString(),
+          },
+        },
+      });
       qc.invalidateQueries({ queryKey: ["dict_admin"] });
       qc.invalidateQueries({ queryKey: ["dictionary"] });
+      qc.invalidateQueries({ queryKey: ["site_config", "dictionary_pdf_meta"] });
     } catch (e: any) {
       toast.error("Erro: " + e.message);
     } finally {
@@ -1086,23 +1259,165 @@ export function DictionaryAdmin() {
       )}
 
       {/* ================================================================= */}
-      {/* TAB 4: PDF OFICIAL PATXÔHÃ                                        */}
+      {/* TAB 4: PDF (APAGAR ATUAL / ENVIAR NOVO PDF)                       */}
       {/* ================================================================= */}
       {subTab === "pdf" && (
-        <Card>
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h2 className="font-display text-lg font-black text-cream">Importar dicionário Patxôhã (PDF Oficial)</h2>
-              <p className="text-xs text-foreground/60 mt-1">
-                {patxohaDict.length} palavras extraídas do PDF oficial. Reatualiza do começo e remove duplicatas antigas.
-              </p>
+        <div className="space-y-4">
+          <Card>
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="font-display text-lg font-black text-cream flex items-center gap-2">
+                  <FileText className="h-5 w-5 text-gold" />
+                  Gerenciar PDF do Dicionário
+                </h2>
+                <p className="text-xs text-foreground/65 mt-1">
+                  Apague o dicionário atual e envie um <strong>novo PDF</strong> atualizado. O sistema extrai os verbetes automaticamente e atualiza o site.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  <span className="rounded-full border border-gold/30 bg-card/60 px-3 py-1 font-semibold text-gold">
+                    {(pdfMeta as any)?.file_name
+                      ? `PDF ativo: ${(pdfMeta as any).file_name}`
+                      : (pdfMeta as any)?.replaced_official_2015
+                        ? "PDF 2015 removido (aguardando novo PDF)"
+                        : "PDF padrão: Patxôhã 2015"}
+                  </span>
+                  <span className="rounded-full border border-leaf/30 bg-leaf/10 px-3 py-1 font-semibold text-leaf">
+                    {countsByLanguage.get(pdfTargetLang.trim() || "Patxôhã") ?? 0} palavras salvas em{" "}
+                    {pdfTargetLang.trim() || "Patxôhã"}
+                  </span>
+                </div>
+              </div>
+
+              <Btn variant="danger" onClick={deleteCurrentPdfDictionary} disabled={pdfDeleting}>
+                {pdfDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                {pdfDeleting ? "Apagando..." : "Apagar Dicionário Atual"}
+              </Btn>
             </div>
-            <Btn onClick={importPdfDictionary} disabled={importingPdf}>
-              {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-              {importingPdf ? "Reatualizando..." : "Reatualizar do PDF"}
-            </Btn>
-          </div>
-        </Card>
+
+            <div className="mt-5 grid gap-3 md:grid-cols-2 border-t border-gold/15 pt-4">
+              <Field label="Língua / Dicionário de destino">
+                <Input
+                  list="awa-pdf-langs"
+                  value={pdfTargetLang}
+                  onChange={(e) => setPdfTargetLang(e.target.value)}
+                  placeholder="Ex: Patxôhã"
+                />
+                <datalist id="awa-pdf-langs">
+                  {allDictionaries.map((d) => (
+                    <option key={d.id} value={d.language} />
+                  ))}
+                </datalist>
+              </Field>
+              <div className="flex items-end pb-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-foreground/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={pdfReplaceMode}
+                    onChange={(e) => setPdfReplaceMode(e.target.checked)}
+                    className="h-4 w-4 accent-gold rounded"
+                  />
+                  Substituir palavras antigas dessa língua ao salvar o novo PDF
+                </label>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gold px-4 py-2.5 text-xs font-black text-forest-deep shadow-md hover:brightness-110 transition">
+                {pdfProcessing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                {pdfProcessing ? "Lendo e extraindo PDF..." : "Enviar Novo PDF (.pdf)"}
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  disabled={pdfProcessing}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handlePdfFileUpload(f);
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+              {(pdfMeta as any)?.pdf_url && (
+                <a
+                  href={(pdfMeta as any).pdf_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-gold/30 px-3 py-2 text-xs font-bold text-gold hover:bg-gold/10"
+                >
+                  <Download className="h-3.5 w-3.5" /> Abrir PDF atual
+                </a>
+              )}
+            </div>
+
+            {pdfPreview && (
+              <div className="mt-4 space-y-3 rounded-2xl border border-gold/30 bg-[oklch(0.14_0.04_145/0.85)] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-leaf flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {pdfPreview.entries.length} verbetes extraídos de "{pdfPreview.fileName}"
+                    {pdfPreview.duplicatesRemoved > 0 && (
+                      <span className="text-gold/80 font-normal">
+                        ({pdfPreview.duplicatesRemoved} duplicadas removidas)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Btn variant="outline" onClick={() => setPdfPreview(null)}>
+                      Cancelar
+                    </Btn>
+                    <Btn onClick={confirmSavePdfPreview} disabled={importingPdf}>
+                      {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      {importingPdf ? "Salvando..." : `Salvar ${pdfPreview.entries.length} palavras`}
+                    </Btn>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-gold/20 text-gold/85">
+                        <th className="py-1.5 pr-3">Indígena</th>
+                        <th className="py-1.5 pr-3">Português</th>
+                        <th className="py-1.5 pr-3">Categoria</th>
+                        <th className="py-1.5">Pronúncia</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pdfPreview.entries.slice(0, 10).map((r, idx) => (
+                        <tr key={idx} className="border-b border-gold/10 text-foreground/85">
+                          <td className="py-1.5 pr-3 font-semibold text-cream">{r.term_indigenous}</td>
+                          <td className="py-1.5 pr-3">{r.term_pt}</td>
+                          <td className="py-1.5 pr-3">{r.category}</td>
+                          <td className="py-1.5">{r.pronunciation || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {pdfPreview.entries.length > 10 && (
+                    <p className="mt-1.5 text-[11px] text-foreground/55">
+                      Mostrando 10 de {pdfPreview.entries.length} verbetes extraídos.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h3 className="font-display text-base font-black text-cream">Backup: PDF Oficial Patxôhã 2015</h3>
+                <p className="text-xs text-foreground/60 mt-1">
+                  {patxohaDict.length} palavras do arquivo original de 2015 (use apenas se precisar restaurar o backup).
+                </p>
+              </div>
+              <Btn variant="outline" onClick={importPdfDictionary} disabled={importingPdf}>
+                {importingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                {importingPdf ? "Restaurando..." : "Restaurar PDF 2015"}
+              </Btn>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );
